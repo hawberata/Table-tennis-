@@ -1,227 +1,377 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>Table Tennis Tracker — TrackNetV3 ONNX + MediaPipe</title>
+<title>TT Vision Pro — TrackNetV3 WebGPU</title>
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.webgpu.min.js"></script>
 <style>
   :root {
-    --bg: #0a0c10;
-    --surface: #12161f;
-    --surface2: #1a202c;
-    --border: #262f40;
-    --text: #f3f6fc;
-    --muted: #8b98b0;
-    --yellow: #facc15;
+    --bg: #07090f;
+    --bg-grad: radial-gradient(circle at 15% 0%, #172544 0%, #07090f 55%);
+    --surface: rgba(18, 24, 38, 0.78);
+    --surface-solid: #121826;
+    --surface2: rgba(30, 41, 59, 0.65);
+    --border: rgba(148, 163, 184, 0.16);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #facc15;
+    --accent-glow: rgba(250, 204, 21, 0.35);
     --p1: #38bdf8;
     --p2: #fb923c;
     --green: #22c55e;
     --red: #ef4444;
+    --canvas-bg: #0a101c;
+    --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-  body { background: var(--bg); color: var(--text); min-height: 100vh; padding: 14px; }
-  .wrap { max-width: 780px; margin: 0 auto; }
+  [data-theme="light"] {
+    --bg: #f1f5f9;
+    --bg-grad: radial-gradient(circle at 15% 0%, #dbeafe 0%, #f1f5f9 60%);
+    --surface: rgba(255, 255, 255, 0.86);
+    --surface-solid: #ffffff;
+    --surface2: rgba(226, 232, 240, 0.72);
+    --border: rgba(15, 23, 42, 0.12);
+    --text: #0f172a;
+    --muted: #475569;
+    --accent: #eab308;
+    --accent-glow: rgba(234, 179, 8, 0.25);
+    --canvas-bg: #0f172a;
+    --shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+  }
 
-  .nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; gap: 8px; flex-wrap: wrap; }
-  .logo { font-weight: 800; letter-spacing: 0.5px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
-  .logo-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--yellow); box-shadow: 0 0 10px var(--yellow); }
-  .badges { display: flex; gap: 6px; flex-wrap: wrap; }
-  .badge { font-size: 11px; padding: 3px 10px; border-radius: 99px; background: var(--surface); border: 1px solid var(--border); color: var(--muted); }
-  .badge.ready { color: var(--green); border-color: #166534; }
-  .badge.warn { color: var(--yellow); border-color: #854d0e; }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+  body {
+    background: var(--bg);
+    background-image: var(--bg-grad);
+    background-attachment: fixed;
+    color: var(--text);
+    min-height: 100vh;
+    padding: 14px 14px 36px;
+    transition: background 0.25s, color 0.25s;
+  }
+  .wrap { max-width: 820px; margin: 0 auto; }
 
-  h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.5px; margin-bottom: 8px; }
-  h2 { font-size: 20px; font-weight: 800; margin-bottom: 6px; }
-  .sub { color: var(--muted); font-size: 14px; line-height: 1.5; margin-bottom: 16px; }
-  .step { display: none; }
+  /* Top Navigation */
+  .nav {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 10px; flex-wrap: wrap; margin-bottom: 14px;
+    padding: 10px 14px; border-radius: 16px;
+    background: var(--surface); backdrop-filter: blur(14px);
+    border: 1px solid var(--border); box-shadow: var(--shadow);
+  }
+  .logo { font-weight: 900; letter-spacing: 0.6px; font-size: 14px; display: flex; align-items: center; gap: 9px; }
+  .logo-orb {
+    width: 11px; height: 11px; border-radius: 50%;
+    background: linear-gradient(135deg, #fde047, #f59e0b);
+    box-shadow: 0 0 12px var(--accent-glow);
+  }
+  .badges { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .badge {
+    font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 99px;
+    background: var(--surface2); border: 1px solid var(--border); color: var(--muted);
+  }
+  .badge.ready { color: var(--green); border-color: rgba(34, 197, 94, 0.4); background: rgba(34, 197, 94, 0.1); }
+  .badge.warn { color: var(--accent); border-color: rgba(250, 204, 21, 0.4); background: rgba(250, 204, 21, 0.1); }
+  .icon-btn {
+    width: 30px; height: 30px; padding: 0; border-radius: 99px;
+    justify-content: center; font-size: 13px; background: var(--surface2);
+  }
+
+  /* 4-Step Progress Bar */
+  .stepper {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+    margin-bottom: 18px;
+  }
+  .st-item {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 7px 6px; border-radius: 10px; font-size: 11px; font-weight: 700;
+    color: var(--muted); background: var(--surface); border: 1px solid var(--border);
+    transition: all 0.2s;
+  }
+  .st-num {
+    width: 18px; height: 18px; border-radius: 50%; display: inline-flex;
+    align-items: center; justify-content: center; font-size: 10px;
+    background: var(--surface2); color: var(--muted);
+  }
+  .st-item.active {
+    border-color: var(--accent); color: var(--text);
+    box-shadow: 0 0 0 1px var(--accent-glow);
+  }
+  .st-item.active .st-num { background: var(--accent); color: #090b10; }
+  .st-item.done .st-num { background: var(--green); color: #fff; }
+
+  .step { display: none; animation: fadeIn 0.25s ease; }
   .step.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 
-  .model-box {
-    display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
-    background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 14px;
+  h1 { font-size: 28px; font-weight: 900; letter-spacing: -0.6px; margin-bottom: 6px; }
+  h2 { font-size: 20px; font-weight: 800; letter-spacing: -0.3px; margin-bottom: 4px; }
+  .sub { color: var(--muted); font-size: 13.5px; line-height: 1.55; margin-bottom: 16px; }
+
+  /* Cards & Panels */
+  .panel {
+    background: var(--surface); backdrop-filter: blur(14px);
+    border: 1px solid var(--border); border-radius: 16px;
+    padding: 16px; margin-bottom: 12px; box-shadow: var(--shadow);
   }
-  .model-info { font-size: 13px; }
-  .model-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .model-box {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    background: var(--surface); backdrop-filter: blur(14px);
+    border: 1px solid var(--border); border-radius: 16px; padding: 15px 16px; margin-bottom: 14px;
+    box-shadow: var(--shadow);
+  }
+  .model-title { font-size: 14px; font-weight: 800; }
+  .model-sub { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
 
   .dropzone {
-    display: block; border: 2px dashed var(--border); background: var(--surface); border-radius: 16px;
-    padding: 40px 20px; text-align: center; cursor: pointer; transition: 0.2s;
+    display: block; border: 2px dashed var(--border); background: var(--surface);
+    border-radius: 18px; padding: 46px 22px; text-align: center; cursor: pointer;
+    transition: all 0.2s; box-shadow: var(--shadow);
   }
-  .dropzone:hover, .dropzone.drag { border-color: var(--yellow); background: #151a25; }
-  .drop-title { font-size: 17px; font-weight: 700; margin-bottom: 6px; }
-  .drop-note { font-size: 12px; color: var(--muted); line-height: 1.5; }
-  .privacy { font-size: 12px; color: var(--green); margin-top: 12px; font-weight: 600; }
+  .dropzone:hover, .dropzone.drag {
+    border-color: var(--accent); transform: translateY(-2px);
+    box-shadow: 0 14px 36px var(--accent-glow);
+  }
+  .drop-icon { font-size: 32px; margin-bottom: 10px; }
+  .drop-title { font-size: 17px; font-weight: 800; margin-bottom: 6px; }
+  .drop-note { font-size: 12.5px; color: var(--muted); line-height: 1.5; max-width: 440px; margin: 0 auto; }
+  .privacy {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px;
+    color: var(--green); margin-top: 14px; font-weight: 700;
+    padding: 5px 12px; border-radius: 99px; background: rgba(34, 197, 94, 0.1);
+  }
   input[type="file"] { display: none; }
 
+  /* Video Canvas Stage */
   .stage {
-    position: relative; width: 100%; background: #000; border-radius: 14px; overflow: hidden;
+    position: relative; width: 100%; background: #000; border-radius: 16px; overflow: hidden;
     border: 1px solid var(--border); aspect-ratio: 16 / 9; touch-action: none; margin-bottom: 12px;
+    box-shadow: var(--shadow);
   }
   video { display: none; }
   canvas.full { width: 100%; height: 100%; display: block; touch-action: none; }
 
+  /* Buttons & Chips */
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
   button, label.btn {
     background: var(--surface); color: var(--text); border: 1px solid var(--border);
-    padding: 9px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer;
-    display: inline-flex; align-items: center; gap: 6px; user-select: none;
+    padding: 9px 14px; border-radius: 11px; font-size: 13px; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px; user-select: none; transition: all 0.15s;
   }
-  button.primary, label.btn.primary { background: var(--yellow); color: #090b10; border-color: var(--yellow); font-weight: 800; }
-  button.chip { padding: 6px 11px; font-size: 12px; border-radius: 99px; }
-  button.chip.on { background: #1e293b; border-color: var(--yellow); color: var(--yellow); }
-  button.danger { border-color: #7f1d1d; color: #fca5a5; }
-  button:active { transform: scale(0.98); }
+  button:hover, label.btn:hover { border-color: rgba(250, 204, 21, 0.5); }
+  button.primary, label.btn.primary {
+    background: linear-gradient(135deg, #fde047, #eab308);
+    color: #090b10; border-color: transparent; font-weight: 800;
+    box-shadow: 0 6px 20px var(--accent-glow);
+  }
+  button.chip { padding: 6px 12px; font-size: 12px; border-radius: 99px; background: var(--surface2); }
+  button.chip.on {
+    background: rgba(250, 204, 21, 0.16); border-color: var(--accent); color: var(--accent);
+  }
+  [data-theme="light"] button.chip.on { color: #a16207; background: rgba(234, 179, 8, 0.2); }
+  button.danger { border-color: rgba(239, 68, 68, 0.45); color: #f87171; background: rgba(239, 68, 68, 0.08); }
+  button:active { transform: scale(0.97); }
 
-  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  /* Form Fields */
   .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
   .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-  .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+  .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }
   .field input, .field select {
-    width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
-    padding: 8px 10px; border-radius: 8px; font-size: 13px;
+    width: 100%; background: var(--surface2); color: var(--text); border: 1px solid var(--border);
+    padding: 9px 10px; border-radius: 10px; font-size: 13px; font-weight: 600; outline: none;
   }
-  .check-row { display: flex; gap: 16px; align-items: center; font-size: 13px; margin-top: 8px; flex-wrap: wrap; }
-  .check-row label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .field input:focus, .field select:focus { border-color: var(--accent); }
+  .check-row { display: flex; gap: 16px; align-items: center; font-size: 13px; margin-top: 12px; font-weight: 600; }
+  .check-row label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+  .check-row input { width: 16px; height: 16px; accent-color: var(--accent); }
 
-  .progress-wrap { padding: 36px 20px; text-align: center; }
-  .bar-bg { width: 100%; height: 10px; background: var(--surface2); border-radius: 99px; overflow: hidden; margin: 16px 0 10px; }
-  .bar-fill { height: 100%; width: 0%; background: var(--yellow); transition: width 0.12s; }
-  .prog-txt { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
+  /* Step 3: Progress */
+  .progress-wrap { padding: 42px 22px; text-align: center; }
+  .pulse-ring {
+    width: 48px; height: 48px; margin: 0 auto 14px; border-radius: 50%;
+    border: 3px solid var(--surface2); border-top-color: var(--accent);
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .bar-bg { width: 100%; height: 10px; background: var(--surface2); border-radius: 99px; overflow: hidden; margin: 18px 0 10px; }
+  .bar-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #38bdf8, #facc15);
+    border-radius: 99px; transition: width 0.15s ease;
+  }
+  .prog-txt { font-size: 13px; color: var(--muted); margin-bottom: 18px; font-weight: 600; }
 
-  .stat-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
-  .stat-k { font-size: 10px; color: var(--muted); letter-spacing: 0.8px; font-weight: 700; }
-  .stat-v { font-size: 20px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  /* Step 4: Broadcast HUD */
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 11px 12px; box-shadow: var(--shadow);
+  }
+  .stat-k { font-size: 10px; color: var(--muted); letter-spacing: 0.8px; font-weight: 800; }
+  .stat-v { font-size: 21px; font-weight: 900; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .stat-unit { font-size: 11px; color: var(--muted); font-weight: 700; }
 
-  .scrubber { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 12px; color: var(--muted); }
-  .scrubber input[type="range"] { flex: 1; accent-color: var(--yellow); }
+  .scrubber {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+    padding: 8px 12px; border-radius: 12px;
+    background: var(--surface); border: 1px solid var(--border);
+    font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums;
+  }
+  .scrubber input[type="range"] { flex: 1; accent-color: var(--accent); cursor: pointer; }
 
-  .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
-  .tab { flex: 1; justify-content: center; background: var(--surface2); }
-  .tab.active { background: var(--yellow); color: #090b10; border-color: var(--yellow); font-weight: 800; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; background: var(--surface2); padding: 4px; border-radius: 12px; }
+  .tab { flex: 1; justify-content: center; background: transparent; border: none; border-radius: 9px; padding: 8px; }
+  .tab.active { background: var(--accent); color: #090b10; font-weight: 800; box-shadow: 0 2px 10px var(--accent-glow); }
 
-  .viz-box { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 280px; }
-  canvas#mapCanvas { width: 100%; max-width: 220px; aspect-ratio: 152.5 / 274; background: #0d131d; border-radius: 8px; }
-  canvas#replay3d { width: 100%; height: 280px; background: #0d131d; border-radius: 10px; cursor: grab; touch-action: none; }
-  .legend { font-size: 11px; color: var(--muted); margin-top: 8px; text-align: center; }
+  .viz-box { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 290px; }
+  canvas#mapCanvas { width: 100%; max-width: 220px; aspect-ratio: 152.5 / 274; background: var(--canvas-bg); border-radius: 10px; border: 1px solid var(--border); }
+  canvas#replay3d { width: 100%; height: 300px; background: var(--canvas-bg); border-radius: 12px; border: 1px solid var(--border); cursor: grab; touch-action: none; }
+  .legend { font-size: 11.5px; color: var(--muted); margin-top: 10px; text-align: center; line-height: 1.45; }
+
+  .speed-legend {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    font-size: 11px; color: var(--muted); margin-top: 8px; flex-wrap: wrap;
+  }
+  .dot-k { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+
+  @media (max-width: 520px) {
+    .grid-4 { grid-template-columns: repeat(2, 1fr); }
+    .st-label { display: none; }
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
+  <!-- TOP NAV -->
   <div class="nav">
-    <div class="logo"><span class="logo-dot"></span>TRACKNET V3 · MOBILE AR</div>
+    <div class="logo"><span class="logo-orb"></span>TT VISION PRO · TRACKNET V3</div>
     <div class="badges">
       <span class="badge warn" id="onnxBadge">ONNX: Not Loaded</span>
-      <span class="badge" id="aiBadge">Loading MediaPipe...</span>
+      <span class="badge" id="aiBadge">MediaPipe...</span>
+      <button class="icon-btn" id="btnTheme" title="Toggle Dark/Light Theme">☀️</button>
     </div>
+  </div>
+
+  <!-- STEPPER -->
+  <div class="stepper">
+    <div class="st-item active" id="st1"><span class="st-num">1</span><span class="st-label">Setup</span></div>
+    <div class="st-item" id="st2"><span class="st-num">2</span><span class="st-label">Table</span></div>
+    <div class="st-item" id="st3"><span class="st-num">3</span><span class="st-label">Track AI</span></div>
+    <div class="st-item" id="st4"><span class="st-num">4</span><span class="st-label">Replay</span></div>
   </div>
 
   <!-- STEP 1: MODEL + CLIP -->
   <section id="step1" class="step active">
-    <h1>Track your table tennis game.</h1>
-    <p class="sub">Runs <b>TrackNetV3 ONNX</b> on-device using OpenCV-matched BGR preprocessing, blob-centroid extraction, MediaPipe player tracking, landing spots, speeds, and 3D replay.</p>
+    <h1>Analyze your rally in 3D.</h1>
+    <p class="sub">Runs <b>TrackNetV3</b> directly on your phone’s GPU via WebGPU with parabolic trajectory smoothing, bounce mapping, shot speed estimation, and MediaPipe player tracking.</p>
 
     <div class="model-box">
-      <div class="model-info">
-        <div style="font-weight:700;" id="modelStatus">Step 1: Load tracknetv3.onnx</div>
-        <div class="model-sub" id="modelSub">Auto-loads on GitHub Pages (HTTPS enables fast WebGPU). Or pick from Downloads.</div>
+      <div>
+        <div class="model-title" id="modelStatus">Step 1: Load tracknetv3.onnx</div>
+        <div class="model-sub" id="modelSub">Select your 45 MB file from Downloads (auto-loads if hosted on GitHub Pages).</div>
       </div>
-      <label class="btn primary" for="onnxInput">🧠 Load tracknetv3.onnx</label>
+      <label class="btn primary" for="onnxInput">🧠 Load Model</label>
       <input type="file" id="onnxInput" accept=".onnx" />
     </div>
 
     <label class="dropzone" id="dropzone" for="fileInput">
-      <div class="drop-title">Step 2: Choose a video clip</div>
-      <div class="drop-note">MP4 or MOV from a phone works best. Film side-on with the whole table in frame.</div>
-      <div class="privacy">🔒 100% on-device. Nothing is uploaded.</div>
+      <div class="drop-icon">🏓</div>
+      <div class="drop-title">Step 2: Choose a table tennis clip</div>
+      <div class="drop-note">MP4 or MOV filmed from a steady side-on angle with the full table in view works best.</div>
+      <div class="privacy">🔒 100% on-device · Nothing is uploaded</div>
     </label>
     <input type="file" id="fileInput" accept="video/*" />
   </section>
 
   <!-- STEP 2: MARK THE TABLE -->
   <section id="step2" class="step">
-    <h2>Mark the table</h2>
-    <p class="sub">Drag the four yellow dots onto the corners of the table top. Hold and drag for a 4× zoom loupe.</p>
+    <h2>Mark the table corners</h2>
+    <p class="sub">Drag the four yellow dots onto the corners of the table top. Hold and drag for a 4× precision zoom loupe.</p>
 
     <div class="stage" id="calibStage">
       <canvas id="calibCanvas" class="full"></canvas>
     </div>
 
     <div class="row">
-      <button id="btnFlipNet">⇄ Net runs the wrong way</button>
-      <button id="btnResetDots">↺ Start again</button>
-      <button id="btnOtherClip1">Choose another clip</button>
+      <button id="btnFlipNet">⇄ Flip Net Direction</button>
+      <button id="btnResetDots">↺ Reset Corners</button>
+      <button id="btnOtherClip1">Change Clip</button>
     </div>
 
     <div class="panel">
       <div class="grid-2">
         <div class="field">
-          <label>Start at (seconds)</label>
+          <label>Start at (sec)</label>
           <input type="number" id="startSec" value="0" min="0" step="0.5" />
         </div>
         <div class="field">
-          <label>Track for (seconds)</label>
+          <label>Track for (sec)</label>
           <input type="number" id="durSec" value="6" min="1" max="45" step="1" />
         </div>
         <div class="field">
           <label>Processing FPS</label>
           <select id="procFps">
             <option value="24" selected>24 fps (Balanced)</option>
-            <option value="30">30 fps (Sharper)</option>
+            <option value="30">30 fps (Sharper Arcs)</option>
             <option value="16">16 fps (Fastest)</option>
           </select>
         </div>
         <div class="field">
-          <label>AI Confidence Threshold</label>
+          <label>AI Confidence</label>
           <select id="confThresh">
             <option value="0.35">0.35 (Catch faint balls)</option>
-            <option value="0.5" selected>0.50 (RacketVision Default)</option>
+            <option value="0.5" selected>0.50 (Standard)</option>
             <option value="0.65">0.65 (Strict)</option>
           </select>
         </div>
         <div class="field">
           <label>Color Format</label>
           <select id="colorOrder">
-            <option value="bgr" selected>BGR (OpenCV / RacketVision)</option>
+            <option value="bgr" selected>BGR (RacketVision Default)</option>
             <option value="rgb">RGB (Fallback)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Arc Smoothing</label>
+          <select id="smoothMode">
+            <option value="parabola" selected>Parabolic Physics Fit</option>
+            <option value="spline">Soft Spline Only</option>
           </select>
         </div>
       </div>
       <div class="check-row">
-        <label><input type="checkbox" id="chkPlayers" checked /> Also follow Players (MediaPipe)</label>
+        <label><input type="checkbox" id="chkPlayers" checked /> Track Players (MediaPipe Pose)</label>
       </div>
     </div>
 
-    <div class="row">
-      <button class="primary" id="btnTrack" style="width:100%;justify-content:center;padding:12px;">Track it with TrackNetV3 →</button>
-    </div>
+    <button class="primary" id="btnTrack" style="width:100%;justify-content:center;padding:13px;font-size:14px;">✨ Track Rally with TrackNetV3 →</button>
   </section>
 
   <!-- STEP 3: BATCH PROCESSING -->
   <section id="step3" class="step">
     <div class="panel progress-wrap">
-      <h2>Running TrackNetV3 AI</h2>
+      <div class="pulse-ring"></div>
+      <h2>Tracking Rally</h2>
       <div class="bar-bg"><div class="bar-fill" id="progBar"></div></div>
       <div class="prog-txt" id="progTxt">Preparing...</div>
-      <button class="danger" id="btnStop">Stop</button>
+      <button class="danger" id="btnStop">Stop Processing</button>
     </div>
   </section>
 
   <!-- STEP 4: INTERACTIVE REVIEW -->
   <section id="step4" class="step">
-    <div class="row" style="justify-content:space-between;">
-      <h2>Your game</h2>
+    <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+      <h2>Rally Breakdown</h2>
       <div class="row" style="margin:0;">
-        <button id="btnSaveVid">⬇ Save video</button>
-        <button id="btnAdjust">Adjust table</button>
-        <button id="btnNewClip">New clip</button>
+        <button id="btnSaveVid">⬇ Save Video</button>
+        <button id="btnAdjust">Adjust Table</button>
+        <button id="btnNewClip">New Clip</button>
       </div>
     </div>
 
-    <div class="grid-4" style="margin-bottom:10px;">
+    <div class="grid-4" style="margin-bottom:12px;">
       <div class="stat-card"><div class="stat-k">SHOTS</div><div class="stat-v" id="stShots">0</div></div>
-      <div class="stat-card"><div class="stat-k">RALLY TIME</div><div class="stat-v" id="stRally">0.0s</div></div>
-      <div class="stat-card"><div class="stat-k">PEAK SPEED</div><div class="stat-v" id="stPeak">0 <span style="font-size:11px;color:var(--muted)">km/h</span></div></div>
+      <div class="stat-card"><div class="stat-k">RALLY TIME</div><div class="stat-v" id="stRally">0.0<span class="stat-unit">s</span></div></div>
+      <div class="stat-card"><div class="stat-k">PEAK SPEED</div><div class="stat-v" id="stPeak">0 <span class="stat-unit">km/h</span></div></div>
       <div class="stat-card"><div class="stat-k">BOUNCES</div><div class="stat-v" id="stBounces">0</div></div>
     </div>
 
@@ -237,7 +387,8 @@
     </div>
 
     <div class="row">
-      <button class="chip on" data-layer="ball">Ball</button>
+      <button class="chip on" data-layer="ball">Ball Trail</button>
+      <button class="chip on" data-layer="smooth">✨ Parabolic Flow</button>
       <button class="chip on" data-layer="players">Players</button>
       <button class="chip on" data-layer="table">Table</button>
       <button class="chip on" data-layer="speeds">Speeds</button>
@@ -246,18 +397,25 @@
 
     <div class="panel">
       <div class="tabs">
-        <button class="tab active" id="tabSpots">Landing spots</button>
-        <button class="tab" id="tab3D">3D replay</button>
+        <button class="tab active" id="tab3D">3D Parabolic Replay</button>
+        <button class="tab" id="tabSpots">Landing Spots</button>
       </div>
 
-      <div id="viewSpots" class="viz-box">
+      <div id="view3D" class="viz-box">
+        <canvas id="replay3d" width="720" height="340"></canvas>
+        <div class="legend">Drag left/right to orbit the 3D table · Ground shadow shows exact ball height</div>
+      </div>
+
+      <div id="viewSpots" class="viz-box" style="display:none;">
         <canvas id="mapCanvas" width="180" height="324"></canvas>
-        <div class="legend">Solid dots = AI-detected bounces · Hollow rings = interpolated bounces</div>
+        <div class="legend">Solid dots = AI-detected bounces · Hollow rings = parabolic interpolated bounces</div>
       </div>
 
-      <div id="view3D" class="viz-box" style="display:none;">
-        <canvas id="replay3d" width="640" height="320"></canvas>
-        <div class="legend">Drag left/right to rotate the 3D table replay.</div>
+      <div class="speed-legend">
+        <span><span class="dot-k" style="background:#38bdf8"></span>&lt;25 km/h</span>
+        <span><span class="dot-k" style="background:#22c55e"></span>25–50 km/h</span>
+        <span><span class="dot-k" style="background:#facc15"></span>50–75 km/h</span>
+        <span><span class="dot-k" style="background:#ef4444"></span>75+ km/h</span>
       </div>
     </div>
   </section>
@@ -283,6 +441,15 @@ const r3ctx = replay3d.getContext('2d');
 const aiBadge = document.getElementById('aiBadge');
 const onnxBadge = document.getElementById('onnxBadge');
 
+// Theme Toggle
+const btnTheme = document.getElementById('btnTheme');
+btnTheme.onclick = () => {
+  const html = document.documentElement;
+  const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  html.setAttribute('data-theme', next);
+  btnTheme.textContent = next === 'dark' ? '☀️' : '🌙';
+};
+
 const MW = 512, MH = 288, SEQ = 4;
 const workCanvas = document.createElement('canvas');
 workCanvas.width = MW; workCanvas.height = MH;
@@ -303,7 +470,7 @@ async function createOnnxSession(arrayBuffer) {
   let gpuErrMsg = "";
 
   try {
-    if (!navigator.gpu) throw new Error("navigator.gpu not available in this browser");
+    if (!navigator.gpu) throw new Error("navigator.gpu not available");
     ortSession = await ort.InferenceSession.create(bytes, { executionProviders: ['webgpu'] });
     ortBackend = "WebGPU";
   } catch (err) {
@@ -313,11 +480,11 @@ async function createOnnxSession(arrayBuffer) {
     ortBackend = "WASM";
   }
 
-  onnxBadge.textContent = `TrackNetV3 Ready (${ortBackend})`;
+  onnxBadge.textContent = `TrackNetV3 (${ortBackend})`;
   onnxBadge.className = "badge ready";
-  document.getElementById('modelStatus').textContent = `✓ tracknetv3.onnx loaded (${ortBackend})`;
+  document.getElementById('modelStatus').textContent = `✓ tracknetv3.onnx ready (${ortBackend})`;
   document.getElementById('modelSub').textContent = ortBackend === "WebGPU"
-    ? "GPU acceleration active! Choose a video clip below."
+    ? "GPU acceleration active! Drop or select a video clip below."
     : `WebGPU unavailable (${gpuErrMsg}) — using CPU (WASM).`;
 }
 
@@ -336,7 +503,7 @@ document.getElementById('onnxInput').onchange = async (e) => {
   try {
     await createOnnxSession(await file.arrayBuffer());
   } catch (err) {
-    onnxBadge.textContent = "ONNX Load Error";
+    onnxBadge.textContent = "ONNX Error";
     document.getElementById('modelStatus').textContent = "Error loading ONNX: " + err.message;
   }
   e.target.value = '';
@@ -373,12 +540,17 @@ let dragIdx = -1, H = null, Hinv = null, abortFlag = false;
 let trackFrames = [], bounces = [], shots = [];
 let clipStart = 0, clipEnd = 6;
 
-const layers = { ball: true, players: true, table: true, speeds: true, closeup: false };
+const layers = { ball: true, smooth: true, players: true, table: true, speeds: true, closeup: false };
 let playRate = 1.0, playLoopId = null;
-let yaw3D = 0.55, pitch3D = 0.42, drag3D = null;
+let yaw3D = 0.55, pitch3D = 0.44, drag3D = null;
 
 function showStep(n) {
   document.querySelectorAll('.step').forEach((s, i) => s.classList.toggle('active', i === n - 1));
+  for (let i = 1; i <= 4; i++) {
+    const el = document.getElementById(`st${i}`);
+    el.classList.toggle('active', i === n);
+    el.classList.toggle('done', i < n);
+  }
 }
 
 function computeHomography(src, dst) {
@@ -461,14 +633,16 @@ dz.ondragover = (e) => { e.preventDefault(); dz.classList.add('drag'); };
 dz.ondragleave = () => dz.classList.remove('drag');
 dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove('drag'); loadClip(e.dataTransfer.files[0]); };
 
+// STEP 2: TABLE CALIBRATION WITH 4X LOUPE
 function drawCalib() {
   cctx.drawImage(video, 0, 0, calibCanvas.width, calibCanvas.height);
   updateHomography();
 
-  cctx.strokeStyle = 'rgba(250,204,21,0.9)'; cctx.lineWidth = 2.5;
+  cctx.fillStyle = 'rgba(250, 204, 21, 0.08)';
+  cctx.strokeStyle = 'rgba(250, 204, 21, 0.92)'; cctx.lineWidth = 2.5;
   cctx.beginPath();
   corners.forEach((c, i) => i === 0 ? cctx.moveTo(c.x * calibCanvas.width, c.y * calibCanvas.height) : cctx.lineTo(c.x * calibCanvas.width, c.y * calibCanvas.height));
-  cctx.closePath(); cctx.stroke();
+  cctx.closePath(); cctx.fill(); cctx.stroke();
 
   const n1 = projectPt(Hinv, 0.5, 0), n2 = projectPt(Hinv, 0.5, 1);
   cctx.strokeStyle = '#fff'; cctx.lineWidth = 2.5; cctx.setLineDash([6, 4]);
@@ -552,7 +726,7 @@ document.getElementById('startSec').onchange = async (e) => {
   drawCalib();
 };
 
-// STEP 3: TRACKNET V3 ONNX (OpenCV BGR + Blob Centroid Extraction)
+// STEP 3: TRACKNET V3 ONNX PIPELINE
 document.getElementById('btnStop').onclick = () => { abortFlag = true; };
 
 function rgbaToCHW(rgba, dst, channelOffset, isBGR) {
@@ -562,15 +736,15 @@ function rgbaToCHW(rgba, dst, channelOffset, isBGR) {
   const off2 = (channelOffset + 2) * plane;
   if (isBGR) {
     for (let i = 0, p = 0; i < plane; i++, p += 4) {
-      dst[off0 + i] = rgba[p + 2] / 255.0; // B
-      dst[off1 + i] = rgba[p + 1] / 255.0; // G
-      dst[off2 + i] = rgba[p] / 255.0;     // R
+      dst[off0 + i] = rgba[p + 2] / 255.0;
+      dst[off1 + i] = rgba[p + 1] / 255.0;
+      dst[off2 + i] = rgba[p] / 255.0;
     }
   } else {
     for (let i = 0, p = 0; i < plane; i++, p += 4) {
-      dst[off0 + i] = rgba[p] / 255.0;     // R
-      dst[off1 + i] = rgba[p + 1] / 255.0; // G
-      dst[off2 + i] = rgba[p + 2] / 255.0; // B
+      dst[off0 + i] = rgba[p] / 255.0;
+      dst[off1 + i] = rgba[p + 1] / 255.0;
+      dst[off2 + i] = rgba[p + 2] / 255.0;
     }
   }
 }
@@ -584,8 +758,7 @@ function extractBallFromHeatmap(outData, offset, thresh) {
   }
   if (maxVal < thresh || maxIdx < 0) return null;
 
-  const px = maxIdx % MW;
-  const py = Math.floor(maxIdx / MW);
+  const px = maxIdx % MW, py = Math.floor(maxIdx / MW);
   let sumX = 0, sumY = 0, sumW = 0, count = 0;
   for (let dy = -5; dy <= 5; dy++) {
     const y = py + dy;
@@ -595,12 +768,7 @@ function extractBallFromHeatmap(outData, offset, thresh) {
       const x = px + dx;
       if (x < 0 || x >= MW) continue;
       const v = outData[rowOff + x];
-      if (v > thresh) {
-        sumX += x * v;
-        sumY += y * v;
-        sumW += v;
-        count++;
-      }
+      if (v > thresh) { sumX += x * v; sumY += y * v; sumW += v; count++; }
     }
   }
   if (count < 2 || sumW <= 0) return null;
@@ -628,16 +796,14 @@ document.getElementById('btnTrack').onclick = async () => {
   const isBGR = document.getElementById('colorOrder').value === 'bgr';
   const followPlayers = document.getElementById('chkPlayers').checked;
 
-  // PASS 1: Build Median Background (9 samples)
-  progTxt.textContent = "Pass 1/3: Computing median background...";
-  progBar.style.width = "5%";
-  const N_MED = 9;
-  const plane = MW * MH;
+  // PASS 1: Median Background
+  progTxt.textContent = "Pass 1/3: Building median background...";
+  progBar.style.width = "6%";
+  const N_MED = 9, plane = MW * MH;
   const bgSamples = [];
   for (let i = 0; i < N_MED; i++) {
     if (abortFlag) return showStep(2);
-    const t = clipStart + (clipEnd - clipStart) * (i / (N_MED - 1));
-    await seekTo(t);
+    await seekTo(clipStart + (clipEnd - clipStart) * (i / (N_MED - 1)));
     wctx.drawImage(video, 0, 0, MW, MH);
     bgSamples.push(new Uint8ClampedArray(wctx.getImageData(0, 0, MW, MH).data));
   }
@@ -652,7 +818,7 @@ document.getElementById('btnTrack').onclick = async () => {
     medianRGBA[p + 3] = 255;
   }
 
-  // PASS 2: Run TrackNetV3 ONNX in 4-frame batches
+  // PASS 2: TrackNetV3 Batches
   const totalFrames = Math.max(SEQ, Math.floor((clipEnd - clipStart) * fps));
   const rawDetections = [];
   const inputBuffer = new Float32Array(15 * plane);
@@ -663,8 +829,7 @@ document.getElementById('btnTrack').onclick = async () => {
 
   for (let base = 0; base < totalFrames; base += SEQ) {
     if (abortFlag) return showStep(2);
-    const batchTimes = [];
-    const batchPoses = [];
+    const batchTimes = [], batchPoses = [];
 
     for (let s = 0; s < SEQ; s++) {
       const fIdx = Math.min(totalFrames - 1, base + s);
@@ -693,19 +858,21 @@ document.getElementById('btnTrack').onclick = async () => {
 
     for (let s = 0; s < SEQ; s++) {
       if (base + s >= totalFrames) break;
-      const ball = extractBallFromHeatmap(outData, s * plane, confThresh);
-      rawDetections.push({ t: batchTimes[s], ball, poses: batchPoses[s] });
+      rawDetections.push({
+        t: batchTimes[s],
+        ball: extractBallFromHeatmap(outData, s * plane, confThresh),
+        poses: batchPoses[s]
+      });
     }
 
     const doneFrames = Math.min(totalFrames, base + SEQ);
-    const pct = 10 + Math.round((doneFrames / totalFrames) * 84);
-    progBar.style.width = `${pct}%`;
-    progTxt.textContent = `Pass 2/3: TrackNetV3 AI (${ortBackend}) — frame ${doneFrames} / ${totalFrames}`;
+    progBar.style.width = `${10 + Math.round((doneFrames / totalFrames) * 84)}%`;
+    progTxt.textContent = `Pass 2/3: TrackNetV3 (${ortBackend}) — frame ${doneFrames} / ${totalFrames}`;
     await new Promise(r => setTimeout(r, 0));
   }
 
-  // PASS 3: Outlier Filter + Interpolation + Physics
-  progTxt.textContent = "Pass 3/3: Filtering outliers, computing speeds & bounces...";
+  // PASS 3: Parabolic Curve Fitting + Physics
+  progTxt.textContent = "Pass 3/3: Fitting parabolic arcs, speeds & bounces...";
   progBar.style.width = "96%";
   await new Promise(r => setTimeout(r, 20));
   solvePhysics(rawDetections, fps);
@@ -715,72 +882,186 @@ document.getElementById('btnTrack').onclick = async () => {
   showStep(4);
 };
 
+// Least-squares quadratic fit: y(t) = c0 + c1*t + c2*t^2
+function fitQuadratic(ts, ys) {
+  const n = ts.length;
+  if (n < 3) return null;
+  let s0 = n, s1 = 0, s2 = 0, s3 = 0, s4 = 0;
+  let b0 = 0, b1 = 0, b2 = 0;
+  for (let i = 0; i < n; i++) {
+    const t = ts[i], t2 = t * t, y = ys[i];
+    s1 += t; s2 += t2; s3 += t2 * t; s4 += t2 * t2;
+    b0 += y; b1 += t * y; b2 += t2 * y;
+  }
+  const M = [
+    [s0, s1, s2, b0],
+    [s1, s2, s3, b1],
+    [s2, s3, s4, b2]
+  ];
+  for (let i = 0; i < 3; i++) {
+    let maxR = i;
+    for (let k = i + 1; k < 3; k++) if (Math.abs(M[k][i]) > Math.abs(M[maxR][i])) maxR = k;
+    [M[i], M[maxR]] = [M[maxR], M[i]];
+    if (Math.abs(M[i][i]) < 1e-10) return null;
+    for (let k = i + 1; k < 3; k++) {
+      const f = M[k][i] / M[i][i];
+      for (let j = i; j < 4; j++) M[k][j] -= f * M[i][j];
+    }
+  }
+  const c = [0, 0, 0];
+  for (let i = 2; i >= 0; i--) {
+    let sum = M[i][3];
+    for (let j = i + 1; j < 3; j++) sum -= M[i][j] * c[j];
+    c[i] = sum / M[i][i];
+  }
+  return c;
+}
+
+function evalQuad(c, t) {
+  return c[0] + c[1] * t + c[2] * t * t;
+}
+
 function solvePhysics(raw, fps) {
+  const useParabola = document.getElementById('smoothMode').value === 'parabola';
   trackFrames = raw.map(r => ({
     t: r.t,
-    ball: r.ball ? { x: r.ball.x, y: r.ball.y, interp: false, speed: 0 } : null,
+    ball: r.ball ? { x: r.ball.x, y: r.ball.y, sx: r.ball.x, sy: r.ball.y, interp: false, speed: 0, segId: -1 } : null,
     poses: r.poses
   }));
 
-  // 1. Project all detections to table coordinates (u, v) FIRST and filter out-of-bounds noise
   const tableTopY = Math.min(...corners.map(c => c.y));
   const tableBotY = Math.max(...corners.map(c => c.y));
   const tableH = Math.max(0.05, tableBotY - tableTopY);
 
+  // 1. Out-of-bounds filter
   for (let k = 0; k < trackFrames.length; k++) {
     const b = trackFrames[k].ball;
     if (!b) continue;
     const pt = projectPt(H, b.x, b.y);
     if (pt.u < -0.55 || pt.u > 1.55 || pt.v < -0.45 || pt.v > 1.45) {
       trackFrames[k].ball = null;
-      continue;
     }
-    b.u = pt.u;
-    b.v = pt.v;
-    const surf = projectPt(Hinv, Math.max(0, Math.min(1, b.u)), Math.max(0, Math.min(1, b.v)));
-    b.z = Math.max(0, Math.min(0.9, ((surf.v - b.y) / tableH) * 0.45));
   }
 
   // 2. Remove isolated 1-frame teleport glitches
   for (let k = 1; k < trackFrames.length - 1; k++) {
     const b = trackFrames[k].ball;
     if (!b) continue;
-    const prev = trackFrames[k - 1].ball;
-    const next = trackFrames[k + 1].ball;
+    const prev = trackFrames[k - 1].ball, next = trackFrames[k + 1].ball;
     const farPrev = !prev || Math.hypot(b.x - prev.x, b.y - prev.y) > 0.14;
     const farNext = !next || Math.hypot(b.x - next.x, b.y - next.y) > 0.14;
     if (farPrev && farNext) trackFrames[k].ball = null;
   }
 
-  // 3. Interpolate short missed gaps (up to 5 frames) + project interpolated points
-  let i = 0;
-  while (i < trackFrames.length) {
-    if (trackFrames[i].ball) {
-      let j = i + 1;
-      while (j < trackFrames.length && !trackFrames[j].ball) j++;
-      const gap = j - i - 1;
-      if (j < trackFrames.length && gap > 0 && gap <= 5) {
-        const a = trackFrames[i].ball, b = trackFrames[j].ball;
-        if (Math.hypot(b.x - a.x, b.y - a.y) < 0.30) {
-          for (let k = 1; k <= gap; k++) {
-            const s = k / (gap + 1);
-            const ix = a.x + (b.x - a.x) * s;
-            const iy = a.y + (b.y - a.y) * s;
-            const pt = projectPt(H, ix, iy);
-            const surf = projectPt(Hinv, Math.max(0, Math.min(1, pt.u)), Math.max(0, Math.min(1, pt.v)));
-            trackFrames[i + k].ball = {
-              x: ix, y: iy, u: pt.u, v: pt.v,
-              z: Math.max(0, Math.min(0.9, ((surf.v - iy) / tableH) * 0.45)),
-              interp: true, speed: 0
-            };
-          }
-        }
+  // 3. Split detections into continuous flight arcs (breaking at gaps, bounces, or shot reversals)
+  const detectedIndices = [];
+  for (let k = 0; k < trackFrames.length; k++) if (trackFrames[k].ball) detectedIndices.push(k);
+
+  const segments = [];
+  let curSeg = [];
+  for (let idx = 0; idx < detectedIndices.length; idx++) {
+    const k = detectedIndices[idx];
+    const b = trackFrames[k].ball;
+
+    if (curSeg.length === 0) {
+      curSeg.push(k);
+      continue;
+    }
+
+    const prevK = curSeg[curSeg.length - 1];
+    const prevB = trackFrames[prevK].ball;
+    const gap = k - prevK;
+    const dist = Math.hypot(b.x - prevB.x, b.y - prevB.y);
+    let split = (gap > 6 || dist > 0.25);
+
+    // Check for bounce (vy flips down->up) or shot hit (vx flips direction)
+    if (!split && curSeg.length >= 2) {
+      const prev2K = curSeg[curSeg.length - 2];
+      const prev2B = trackFrames[prev2K].ball;
+      const vx1 = (prevB.x - prev2B.x) / Math.max(1, prevK - prev2K);
+      const vx2 = (b.x - prevB.x) / Math.max(1, gap);
+      const vy1 = (prevB.y - prev2B.y) / Math.max(1, prevK - prev2K);
+      const vy2 = (b.y - prevB.y) / Math.max(1, gap);
+
+      const xFlip = (Math.sign(vx1) !== Math.sign(vx2) && Math.abs(vx1) > 0.006 && Math.abs(vx2) > 0.006);
+      const bounceFlip = (vy1 > 0.004 && vy2 < -0.003);
+      if (xFlip || bounceFlip) {
+        // Keep shared vertex (bounce/hit point) in both arcs so they connect smoothly
+        segments.push(curSeg);
+        curSeg = [prevK, k];
+        continue;
       }
-      i = j;
-    } else { i++; }
+    }
+
+    if (split) {
+      segments.push(curSeg);
+      curSeg = [k];
+    } else {
+      curSeg.push(k);
+    }
+  }
+  if (curSeg.length > 0) segments.push(curSeg);
+
+  // 4. Fit a smooth parabola to each flight arc & fill missing frames along the parabola
+  segments.forEach((seg, segId) => {
+    const kStart = seg[0], kEnd = seg[seg.length - 1];
+    const t0 = trackFrames[kStart].t;
+    const ts = seg.map(k => trackFrames[k].t - t0);
+    const xs = seg.map(k => trackFrames[k].ball.x);
+    const ys = seg.map(k => trackFrames[k].ball.y);
+
+    const cx = (useParabola && seg.length >= 4) ? fitQuadratic(ts, xs) : null;
+    const cy = (useParabola && seg.length >= 4) ? fitQuadratic(ts, ys) : null;
+
+    // Fill every frame from kStart..kEnd
+    for (let k = kStart; k <= kEnd; k++) {
+      const tau = trackFrames[k].t - t0;
+      const existing = trackFrames[k].ball;
+
+      if (cx && cy) {
+        const px = evalQuad(cx, tau);
+        const py = evalQuad(cy, tau);
+        if (existing) {
+          // Guard against wild extrapolation: blend parabola with raw detection
+          const err = Math.hypot(px - existing.x, py - existing.y);
+          const w = err < 0.04 ? 0.82 : 0.35;
+          existing.sx = existing.x * (1 - w) + px * w;
+          existing.sy = existing.y * (1 - w) + py * w;
+          existing.segId = segId;
+        } else {
+          // Parabolic gap interpolation!
+          trackFrames[k].ball = {
+            x: px, y: py, sx: px, sy: py,
+            interp: true, speed: 0, segId
+          };
+        }
+      } else if (existing) {
+        existing.sx = existing.x;
+        existing.sy = existing.y;
+        existing.segId = segId;
+      } else {
+        // Linear fallback for tiny 2-3 point segments
+        let aK = kStart, bK = kEnd;
+        for (const sk of seg) { if (sk < k) aK = sk; if (sk > k) { bK = sk; break; } }
+        const s = (k - aK) / Math.max(1, bK - aK);
+        const a = trackFrames[aK].ball, b = trackFrames[bK].ball;
+        const ix = a.x + (b.x - a.x) * s, iy = a.y + (b.y - a.y) * s;
+        trackFrames[k].ball = { x: ix, y: iy, sx: ix, sy: iy, interp: true, speed: 0, segId };
+      }
+    }
+  });
+
+  // 5. Project ALL smoothed & raw coordinates to table (u, v, z) FIRST
+  for (let k = 0; k < trackFrames.length; k++) {
+    const b = trackFrames[k].ball;
+    if (!b) continue;
+    const pt = projectPt(H, b.sx, b.sy);
+    b.u = pt.u; b.v = pt.v;
+    const surf = projectPt(Hinv, Math.max(0, Math.min(1, b.u)), Math.max(0, Math.min(1, b.v)));
+    b.z = Math.max(0, Math.min(0.95, ((surf.v - b.sy) / tableH) * 0.45));
   }
 
-  // 4. SECOND PASS: Now that every frame has valid (u, v), compute Speed, Shots & Bounces
+  // 6. SECOND PASS: Compute Speed, Shots & Bounces from valid (u, v)
   bounces = [];
   shots = [];
   const dt = 1 / fps;
@@ -806,21 +1087,22 @@ function solvePhysics(raw, fps) {
     const side = b.u < 0.47 ? 'P1' : (b.u > 0.53 ? 'P2' : null);
     if (side) {
       if (lastSide && side !== lastSide && t - lastShotT > 0.30) {
-        shots.push({ t, side: lastSide, speed: Math.round(b.speed), x: b.x, y: b.y });
+        shots.push({ t, side: lastSide, speed: Math.round(b.speed), x: b.sx, y: b.sy });
         lastShotT = t;
       }
       lastSide = side;
     }
 
     if (k >= 1 && k < trackFrames.length - 1 && trackFrames[k - 1].ball && trackFrames[k + 1].ball) {
-      const vy1 = b.y - trackFrames[k - 1].ball.y;
-      const vy2 = trackFrames[k + 1].ball.y - b.y;
-      if (vy1 > 0.004 && vy2 < -0.002 && t - lastBounceT > 0.22) {
+      const vy1 = b.sy - trackFrames[k - 1].ball.sy;
+      const vy2 = trackFrames[k + 1].ball.sy - b.sy;
+      if (vy1 > 0.0035 && vy2 < -0.002 && t - lastBounceT > 0.22) {
         if (b.u >= 0.0 && b.u <= 1.0 && b.v >= 0.0 && b.v <= 1.0) {
           bounces.push({
-            t, u: b.u, v: b.v, x: b.x, y: b.y,
+            t, u: b.u, v: b.v, x: b.sx, y: b.sy,
             interp: b.interp, side: b.u < 0.5 ? 'P1' : 'P2'
           });
+          b.z = 0; // Pin bounce height to table surface in 3D
           lastBounceT = t;
         }
       }
@@ -828,12 +1110,14 @@ function solvePhysics(raw, fps) {
   }
 
   document.getElementById('stShots').textContent = shots.length;
-  document.getElementById('stRally').textContent = firstBallT !== null ? `${(lastBallT - firstBallT).toFixed(1)}s` : '0.0s';
-  document.getElementById('stPeak').innerHTML = `${Math.round(peakSpd)} <span style="font-size:11px;color:var(--muted)">km/h</span>`;
+  document.getElementById('stRally').innerHTML = firstBallT !== null
+    ? `${(lastBallT - firstBallT).toFixed(1)}<span class="stat-unit">s</span>`
+    : `0.0<span class="stat-unit">s</span>`;
+  document.getElementById('stPeak').innerHTML = `${Math.round(peakSpd)} <span class="stat-unit">km/h</span>`;
   document.getElementById('stBounces').textContent = bounces.length;
 }
 
-// STEP 4: INTERACTIVE REVIEW
+// STEP 4: INTERACTIVE REVIEW + SMOOTH GLOWING RIBBON
 function setupReview() {
   const seek = document.getElementById('playSeek');
   seek.min = clipStart; seek.max = clipEnd; seek.value = clipStart;
@@ -858,6 +1142,76 @@ function speedCol(kmh) {
   return '#ef4444';
 }
 
+function ballXY(b) {
+  return layers.smooth ? { x: b.sx, y: b.sy } : { x: b.x, y: b.y };
+}
+
+// Draw flowing quadratic Bezier ribbon with glow
+function drawFlowingTrail(ctx, idx, W, Hh) {
+  const trailLen = 18;
+  const start = Math.max(0, idx - trailLen);
+  const pts = [];
+
+  for (let k = start; k <= idx; k++) {
+    const b = trackFrames[k].ball;
+    if (!b) {
+      if (pts.length > 0) pts.push(null); // Break marker
+      continue;
+    }
+    const p = ballXY(b);
+    if (pts.length > 0 && pts[pts.length - 1]) {
+      const prev = pts[pts.length - 1];
+      if (Math.hypot(p.x - prev.nx, p.y - prev.ny) > 0.18) pts.push(null);
+    }
+    pts.push({ x: p.x * W, y: p.y * Hh, nx: p.x, ny: p.y, speed: b.speed, frac: (k - start) / trailLen });
+  }
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Split into continuous chunks and draw Bezier curve segments
+  let chunk = [];
+  const flushChunk = (arr) => {
+    if (arr.length < 2) return;
+    for (let i = 1; i < arr.length; i++) {
+      const p0 = arr[Math.max(0, i - 2)];
+      const p1 = arr[i - 1];
+      const p2 = arr[i];
+      const mx1 = (p0.x + p1.x) / 2, my1 = (p0.y + p1.y) / 2;
+      const mx2 = (p1.x + p2.x) / 2, my2 = (p1.y + p2.y) / 2;
+
+      const col = speedCol(p2.speed);
+      const alpha = Math.pow(p2.frac, 1.3);
+      const width = 2 + p2.frac * 5.5;
+
+      // Soft outer glow
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = alpha * 0.28;
+      ctx.lineWidth = width + 7;
+      ctx.beginPath();
+      ctx.moveTo(i === 1 ? p1.x : mx1, i === 1 ? p1.y : my1);
+      ctx.quadraticCurveTo(p1.x, p1.y, i === arr.length - 1 ? p2.x : mx2, i === arr.length - 1 ? p2.y : my2);
+      ctx.stroke();
+
+      // Core ribbon
+      ctx.globalAlpha = alpha * 0.95;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(i === 1 ? p1.x : mx1, i === 1 ? p1.y : my1);
+      ctx.quadraticCurveTo(p1.x, p1.y, i === arr.length - 1 ? p2.x : mx2, i === arr.length - 1 ? p2.y : my2);
+      ctx.stroke();
+    }
+  };
+
+  for (const p of pts) {
+    if (!p) { flushChunk(chunk); chunk = []; }
+    else chunk.push(p);
+  }
+  flushChunk(chunk);
+  ctx.restore();
+}
+
 function renderPlayback() {
   if (document.getElementById('step4').classList.contains('active') && video.readyState >= 2) {
     if (!video.paused && video.currentTime >= clipEnd) video.currentTime = clipStart;
@@ -871,7 +1225,8 @@ function renderPlayback() {
     pctx.save();
     if (layers.closeup && frame && frame.ball) {
       const z = 2.1;
-      const cx = frame.ball.x * W, cy = frame.ball.y * Hh;
+      const bp = ballXY(frame.ball);
+      const cx = bp.x * W, cy = bp.y * Hh;
       const tx = Math.max(W - W * z, Math.min(0, W / 2 - cx * z));
       const ty = Math.max(Hh - Hh * z, Math.min(0, Hh / 2 - cy * z));
       pctx.translate(tx, ty);
@@ -881,12 +1236,12 @@ function renderPlayback() {
     pctx.drawImage(video, 0, 0, W, Hh);
 
     if (layers.table) {
-      pctx.strokeStyle = 'rgba(250,204,21,0.75)'; pctx.lineWidth = 2;
+      pctx.strokeStyle = 'rgba(250,204,21,0.65)'; pctx.lineWidth = 2;
       pctx.beginPath();
       corners.forEach((c, i) => i === 0 ? pctx.moveTo(c.x * W, c.y * Hh) : pctx.lineTo(c.x * W, c.y * Hh));
       pctx.closePath(); pctx.stroke();
       const n1 = projectPt(Hinv, 0.5, 0), n2 = projectPt(Hinv, 0.5, 1);
-      pctx.strokeStyle = 'rgba(255,255,255,0.7)'; pctx.setLineDash([5, 4]);
+      pctx.strokeStyle = 'rgba(255,255,255,0.65)'; pctx.setLineDash([5, 4]);
       pctx.beginPath(); pctx.moveTo(n1.u * W, n1.v * Hh); pctx.lineTo(n2.u * W, n2.v * Hh); pctx.stroke();
       pctx.setLineDash([]);
     }
@@ -907,36 +1262,37 @@ function renderPlayback() {
     }
 
     if (layers.ball && idx >= 0) {
-      const start = Math.max(0, idx - 14);
-      for (let k = start + 1; k <= idx; k++) {
-        const a = trackFrames[k - 1].ball, b = trackFrames[k].ball;
-        if (!a || !b || Math.hypot(b.x - a.x, b.y - a.y) > 0.16) continue;
-        pctx.strokeStyle = speedCol(b.speed);
-        pctx.globalAlpha = (k - start) / 14;
-        pctx.lineWidth = 3 + ((k - start) / 14) * 4;
-        pctx.beginPath(); pctx.moveTo(a.x * W, a.y * Hh); pctx.lineTo(b.x * W, b.y * Hh); pctx.stroke();
-      }
-      pctx.globalAlpha = 1;
+      drawFlowingTrail(pctx, idx, W, Hh);
 
       if (frame?.ball) {
         const b = frame.ball;
-        const bx = b.x * W, by = b.y * Hh, col = speedCol(b.speed);
+        const bp = ballXY(b);
+        const bx = bp.x * W, by = bp.y * Hh, col = speedCol(b.speed);
+
+        pctx.save();
+        pctx.shadowColor = col; pctx.shadowBlur = 16;
         pctx.strokeStyle = col; pctx.lineWidth = 3;
         if (b.interp) pctx.setLineDash([4, 3]);
         pctx.beginPath(); pctx.arc(bx, by, 13, 0, Math.PI * 2); pctx.stroke();
         pctx.setLineDash([]);
-        pctx.fillStyle = '#facc15';
+        pctx.shadowBlur = 0;
+
+        pctx.fillStyle = '#fff';
         pctx.beginPath(); pctx.arc(bx, by, 5.5, 0, Math.PI * 2); pctx.fill();
+        pctx.strokeStyle = col; pctx.lineWidth = 2; pctx.stroke();
 
         if (layers.speeds && b.speed >= 8) {
           const txt = `${Math.round(b.speed)} km/h`;
           pctx.font = '800 13px system-ui';
-          const tw = pctx.measureText(txt).width + 10;
-          pctx.fillStyle = 'rgba(8,11,16,0.85)';
-          pctx.fillRect(bx - tw / 2, by - 34, tw, 18);
+          const tw = pctx.measureText(txt).width + 12;
+          pctx.fillStyle = 'rgba(7, 9, 15, 0.86)';
+          pctx.beginPath();
+          pctx.roundRect(bx - tw / 2, by - 36, tw, 20, 6);
+          pctx.fill();
           pctx.fillStyle = col;
-          pctx.fillText(txt, bx - tw / 2 + 5, by - 21);
+          pctx.fillText(txt, bx - tw / 2 + 6, by - 22);
         }
+        pctx.restore();
       }
     }
 
@@ -960,19 +1316,21 @@ function renderPlayback() {
 function drawLandingSpots() {
   const W = mapCanvas.width, Hh = mapCanvas.height;
   mctx.clearRect(0, 0, W, Hh);
-  mctx.strokeStyle = '#64748b'; mctx.lineWidth = 2;
+  mctx.fillStyle = '#10203a';
+  mctx.fillRect(12, 12, W - 24, Hh - 24);
+  mctx.strokeStyle = '#94a3b8'; mctx.lineWidth = 2;
   mctx.strokeRect(12, 12, W - 24, Hh - 24);
-  mctx.strokeStyle = 'rgba(100,116,139,0.35)';
+  mctx.strokeStyle = 'rgba(148,163,184,0.35)';
   mctx.beginPath(); mctx.moveTo(W / 2, 12); mctx.lineTo(W / 2, Hh - 12); mctx.stroke();
-  mctx.strokeStyle = '#94a3b8'; mctx.setLineDash([4, 3]);
+  mctx.strokeStyle = '#e2e8f0'; mctx.setLineDash([4, 3]);
   mctx.beginPath(); mctx.moveTo(8, Hh / 2); mctx.lineTo(W - 8, Hh / 2); mctx.stroke();
   mctx.setLineDash([]);
 
   bounces.forEach(b => {
     const x = 12 + b.v * (W - 24), y = 12 + b.u * (Hh - 24);
     const col = b.side === 'P1' ? '#38bdf8' : '#fb923c';
-    mctx.beginPath(); mctx.arc(x, y, 5, 0, Math.PI * 2);
-    if (b.interp) { mctx.strokeStyle = col; mctx.lineWidth = 2; mctx.stroke(); }
+    mctx.beginPath(); mctx.arc(x, y, 5.5, 0, Math.PI * 2);
+    if (b.interp) { mctx.strokeStyle = col; mctx.lineWidth = 2.2; mctx.stroke(); }
     else { mctx.fillStyle = col; mctx.fill(); }
   });
 }
@@ -981,42 +1339,81 @@ function proj3D(x, y, z) {
   const cx = Math.cos(yaw3D), sx = Math.sin(yaw3D);
   const cp = Math.cos(pitch3D), sp = Math.sin(pitch3D);
   const rx = x * cx - y * sx, ry = x * sx + y * cx, rz = z * cp - ry * sp;
-  const f = 360 / (ry * cp + z * sp + 4.2);
-  return { x: replay3d.width / 2 + rx * f, y: replay3d.height * 0.62 - rz * f };
+  const f = 390 / (ry * cp + z * sp + 4.3);
+  return { x: replay3d.width / 2 + rx * f, y: replay3d.height * 0.64 - rz * f };
 }
 
 function draw3DReplay(curT = clipStart) {
   if (document.getElementById('view3D').style.display === 'none') return;
   r3ctx.clearRect(0, 0, replay3d.width, replay3d.height);
 
+  // Table surface + center line
   const tPts = [[-1.37, -0.76, 0], [1.37, -0.76, 0], [1.37, 0.76, 0], [-1.37, 0.76, 0]].map(p => proj3D(...p));
-  r3ctx.fillStyle = '#152238'; r3ctx.strokeStyle = '#64748b'; r3ctx.lineWidth = 2;
+  r3ctx.fillStyle = '#122645'; r3ctx.strokeStyle = '#94a3b8'; r3ctx.lineWidth = 2;
   r3ctx.beginPath();
   tPts.forEach((p, i) => i === 0 ? r3ctx.moveTo(p.x, p.y) : r3ctx.lineTo(p.x, p.y));
   r3ctx.closePath(); r3ctx.fill(); r3ctx.stroke();
 
-  const net = [[0, -0.82, 0], [0, 0.82, 0], [0, 0.82, 0.15], [0, -0.82, 0.15]].map(p => proj3D(...p));
-  r3ctx.fillStyle = 'rgba(255,255,255,0.18)'; r3ctx.strokeStyle = '#cbd5e1'; r3ctx.lineWidth = 1.5;
+  const cl1 = proj3D(-1.37, 0, 0), cl2 = proj3D(1.37, 0, 0);
+  r3ctx.strokeStyle = 'rgba(255,255,255,0.22)'; r3ctx.lineWidth = 1.5;
+  r3ctx.beginPath(); r3ctx.moveTo(cl1.x, cl1.y); r3ctx.lineTo(cl2.x, cl2.y); r3ctx.stroke();
+
+  // Net
+  const net = [[0, -0.82, 0], [0, 0.82, 0], [0, 0.82, 0.155], [0, -0.82, 0.155]].map(p => proj3D(...p));
+  r3ctx.fillStyle = 'rgba(255,255,255,0.16)'; r3ctx.strokeStyle = '#e2e8f0'; r3ctx.lineWidth = 1.5;
   r3ctx.beginPath();
   net.forEach((p, i) => i === 0 ? r3ctx.moveTo(p.x, p.y) : r3ctx.lineTo(p.x, p.y));
   r3ctx.closePath(); r3ctx.fill(); r3ctx.stroke();
 
+  // Bounce markers on 3D table
+  bounces.forEach(b => {
+    const bp = proj3D((b.u - 0.5) * 2.74, (b.v - 0.5) * 1.525, 0);
+    r3ctx.fillStyle = b.side === 'P1' ? 'rgba(56,189,248,0.85)' : 'rgba(251,146,60,0.85)';
+    r3ctx.beginPath(); r3ctx.arc(bp.x, bp.y, 4, 0, Math.PI * 2); r3ctx.fill();
+  });
+
+  // Ground shadow trajectory (z=0) + 3D parabolic arc
+  r3ctx.lineCap = 'round';
   for (let i = 1; i < trackFrames.length; i++) {
     const a = trackFrames[i - 1].ball, b = trackFrames[i].ball;
     if (!a || !b || Math.hypot(b.u - a.u, b.v - a.v) > 0.30) continue;
+    const isPast = trackFrames[i].t <= curT;
+
+    // Shadow on table
+    if (isPast) {
+      const s1 = proj3D((a.u - 0.5) * 2.74, (a.v - 0.5) * 1.525, 0);
+      const s2 = proj3D((b.u - 0.5) * 2.74, (b.v - 0.5) * 1.525, 0);
+      r3ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+      r3ctx.lineWidth = 2;
+      r3ctx.beginPath(); r3ctx.moveTo(s1.x, s1.y); r3ctx.lineTo(s2.x, s2.y); r3ctx.stroke();
+    }
+
+    // 3D arc
     const p1 = proj3D((a.u - 0.5) * 2.74, (a.v - 0.5) * 1.525, a.z);
     const p2 = proj3D((b.u - 0.5) * 2.74, (b.v - 0.5) * 1.525, b.z);
-    r3ctx.strokeStyle = trackFrames[i].t <= curT ? speedCol(b.speed) : 'rgba(148,163,184,0.22)';
-    r3ctx.lineWidth = trackFrames[i].t <= curT ? 3 : 1.5;
+    r3ctx.strokeStyle = isPast ? speedCol(b.speed) : 'rgba(148,163,184,0.22)';
+    r3ctx.lineWidth = isPast ? 3.2 : 1.5;
     r3ctx.beginPath(); r3ctx.moveTo(p1.x, p1.y); r3ctx.lineTo(p2.x, p2.y); r3ctx.stroke();
   }
 
+  // Current ball + drop-line to table shadow
   const { frame } = getFrameAt(curT);
   if (frame?.ball) {
     const b = frame.ball;
-    const bp = proj3D((b.u - 0.5) * 2.74, (b.v - 0.5) * 1.525, b.z);
+    const bx = (b.u - 0.5) * 2.74, by = (b.v - 0.5) * 1.525;
+    const sh = proj3D(bx, by, 0);
+    const bp = proj3D(bx, by, b.z);
+
+    r3ctx.strokeStyle = 'rgba(250,204,21,0.45)'; r3ctx.setLineDash([3, 3]); r3ctx.lineWidth = 1.5;
+    r3ctx.beginPath(); r3ctx.moveTo(sh.x, sh.y); r3ctx.lineTo(bp.x, bp.y); r3ctx.stroke();
+    r3ctx.setLineDash([]);
+
+    r3ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    r3ctx.beginPath(); r3ctx.ellipse(sh.x, sh.y, 5, 2.5, 0, 0, Math.PI * 2); r3ctx.fill();
+
     r3ctx.fillStyle = '#facc15';
-    r3ctx.beginPath(); r3ctx.arc(bp.x, bp.y, 6, 0, Math.PI * 2); r3ctx.fill();
+    r3ctx.beginPath(); r3ctx.arc(bp.x, bp.y, 6.5, 0, Math.PI * 2); r3ctx.fill();
+    r3ctx.strokeStyle = '#fff'; r3ctx.lineWidth = 1.5; r3ctx.stroke();
   }
 }
 
@@ -1048,18 +1445,18 @@ document.querySelectorAll('[data-layer]').forEach(btn => {
   };
 });
 
-document.getElementById('tabSpots').onclick = () => {
-  document.getElementById('tabSpots').classList.add('active');
-  document.getElementById('tab3D').classList.remove('active');
-  document.getElementById('viewSpots').style.display = 'flex';
-  document.getElementById('view3D').style.display = 'none';
-};
 document.getElementById('tab3D').onclick = () => {
   document.getElementById('tab3D').classList.add('active');
   document.getElementById('tabSpots').classList.remove('active');
   document.getElementById('view3D').style.display = 'flex';
   document.getElementById('viewSpots').style.display = 'none';
   draw3DReplay(video.currentTime);
+};
+document.getElementById('tabSpots').onclick = () => {
+  document.getElementById('tabSpots').classList.add('active');
+  document.getElementById('tab3D').classList.remove('active');
+  document.getElementById('viewSpots').style.display = 'flex';
+  document.getElementById('view3D').style.display = 'none';
 };
 
 document.getElementById('btnAdjust').onclick = async () => {
@@ -1084,9 +1481,9 @@ document.getElementById('btnSaveVid').onclick = async () => {
   rec.onstop = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(chunks, { type: 'video/webm' }));
-    a.download = `tracknetv3-${Date.now()}.webm`;
+    a.download = `tt-vision-pro-${Date.now()}.webm`;
     a.click();
-    btn.textContent = '⬇ Save video';
+    btn.textContent = '⬇ Save Video';
   };
   rec.start();
   await video.play();
