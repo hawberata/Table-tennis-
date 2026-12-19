@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Table Tennis Tracker — TrackNetV3 ONNX + MediaPipe</title>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+<style>
+  :root {
+    --bg: #0a0c10;
+    --surface: #12161f;
+    --surface2: #1a202c;
+    --border: #262f40;
+    --text: #f3f6fc;
+    --muted: #8b98b0;
+    --yellow: #facc15;
+    --p1: #38bdf8;
+    --p2: #fb923c;
+    --green: #22c55e;
+    --red: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+  body { background: var(--bg); color: var(--text); min-height: 100vh; padding: 14px; }
+  .wrap { max-width: 780px; margin: 0 auto; }
+
+  .nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; gap: 8px; flex-wrap: wrap; }
+  .logo { font-weight: 800; letter-spacing: 0.5px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .logo-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--yellow); box-shadow: 0 0 10px var(--yellow); }
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; }
+  .badge { font-size: 11px; padding: 3px 10px; border-radius: 99px; background: var(--surface); border: 1px solid var(--border); color: var(--muted); }
+  .badge.ready { color: var(--green); border-color: #166534; }
+  .badge.warn { color: var(--yellow); border-color: #854d0e; }
+
+  h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.5px; margin-bottom: 8px; }
+  h2 { font-size: 20px; font-weight: 800; margin-bottom: 6px; }
+  .sub { color: var(--muted); font-size: 14px; line-height: 1.5; margin-bottom: 16px; }
+  .step { display: none; }
+  .step.active { display: block; }
+
+  .model-box {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 14px;
+  }
+  .model-info { font-size: 13px; }
+  .model-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .dropzone {
+    display: block; border: 2px dashed var(--border); background: var(--surface); border-radius: 16px;
+    padding: 40px 20px; text-align: center; cursor: pointer; transition: 0.2s;
+  }
+  .dropzone:hover, .dropzone.drag { border-color: var(--yellow); background: #151a25; }
+  .drop-title { font-size: 17px; font-weight: 700; margin-bottom: 6px; }
+  .drop-note { font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .privacy { font-size: 12px; color: var(--green); margin-top: 12px; font-weight: 600; }
+  input[type="file"] { display: none; }
+
+  .stage {
+    position: relative; width: 100%; background: #000; border-radius: 14px; overflow: hidden;
+    border: 1px solid var(--border); aspect-ratio: 16 / 9; touch-action: none; margin-bottom: 12px;
+  }
+  video { display: none; }
+  canvas.full { width: 100%; height: 100%; display: block; touch-action: none; }
+
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  button, label.btn {
+    background: var(--surface); color: var(--text); border: 1px solid var(--border);
+    padding: 9px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px; user-select: none;
+  }
+  button.primary, label.btn.primary { background: var(--yellow); color: #090b10; border-color: var(--yellow); font-weight: 800; }
+  button.chip { padding: 6px 11px; font-size: 12px; border-radius: 99px; }
+  button.chip.on { background: #1e293b; border-color: var(--yellow); color: var(--yellow); }
+  button.danger { border-color: #7f1d1d; color: #fca5a5; }
+  button:active { transform: scale(0.98); }
+
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+  .field input, .field select {
+    width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    padding: 8px 10px; border-radius: 8px; font-size: 13px;
+  }
+  .check-row { display: flex; gap: 16px; align-items: center; font-size: 13px; margin-top: 8px; flex-wrap: wrap; }
+  .check-row label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+
+  .progress-wrap { padding: 36px 20px; text-align: center; }
+  .bar-bg { width: 100%; height: 10px; background: var(--surface2); border-radius: 99px; overflow: hidden; margin: 16px 0 10px; }
+  .bar-fill { height: 100%; width: 0%; background: var(--yellow); transition: width 0.12s; }
+  .prog-txt { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
+
+  .stat-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+  .stat-k { font-size: 10px; color: var(--muted); letter-spacing: 0.8px; font-weight: 700; }
+  .stat-v { font-size: 20px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+  .scrubber { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 12px; color: var(--muted); }
+  .scrubber input[type="range"] { flex: 1; accent-color: var(--yellow); }
+
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .tab { flex: 1; justify-content: center; background: var(--surface2); }
+  .tab.active { background: var(--yellow); color: #090b10; border-color: var(--yellow); font-weight: 800; }
+
+  .viz-box { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 280px; }
+  canvas#mapCanvas { width: 100%; max-width: 220px; aspect-ratio: 152.5 / 274; background: #0d131d; border-radius: 8px; }
+  canvas#replay3d { width: 100%; height: 280px; background: #0d131d; border-radius: 10px; cursor: grab; touch-action: none; }
+  .legend { font-size: 11px; color: var(--muted); margin-top: 8px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="nav">
+    <div class="logo"><span class="logo-dot"></span>TRACKNET V3 · MOBILE AR</div>
+    <div class="badges">
+      <span class="badge warn" id="onnxBadge">ONNX: Not Loaded</span>
+      <span class="badge" id="aiBadge">Loading MediaPipe...</span>
+    </div>
+  </div>
+
+  <!-- STEP 1: MODEL + CLIP -->
+  <section id="step1" class="step active">
+    <h1>Track your table tennis game.</h1>
+    <p class="sub">Runs <b>TrackNetV3 ONNX</b> on-device using OpenCV-matched BGR preprocessing, blob-centroid extraction, MediaPipe player tracking, landing spots, speeds, and 3D replay.</p>
+
+    <div class="model-box">
+      <div class="model-info">
+        <div style="font-weight:700;" id="modelStatus">Step 1: Load tracknetv3.onnx</div>
+        <div class="model-sub" id="modelSub">Auto-loads on GitHub Pages (HTTPS enables fast WebGPU). Or pick from Downloads.</div>
+      </div>
+      <label class="btn primary" for="onnxInput">🧠 Load tracknetv3.onnx</label>
+      <input type="file" id="onnxInput" accept=".onnx" />
+    </div>
+
+    <label class="dropzone" id="dropzone" for="fileInput">
+      <div class="drop-title">Step 2: Choose a video clip</div>
+      <div class="drop-note">MP4 or MOV from a phone works best. Film side-on with the whole table in frame.</div>
+      <div class="privacy">🔒 100% on-device. Nothing is uploaded.</div>
+    </label>
+    <input type="file" id="fileInput" accept="video/*" />
+  </section>
+
+  <!-- STEP 2: MARK THE TABLE -->
+  <section id="step2" class="step">
+    <h2>Mark the table</h2>
+    <p class="sub">Drag the four yellow dots onto the corners of the table top. Hold and drag for a 4× zoom loupe.</p>
+
+    <div class="stage" id="calibStage">
+      <canvas id="calibCanvas" class="full"></canvas>
+    </div>
+
+    <div class="row">
+      <button id="btnFlipNet">⇄ Net runs the wrong way</button>
+      <button id="btnResetDots">↺ Start again</button>
+      <button id="btnOtherClip1">Choose another clip</button>
+    </div>
+
+    <div class="panel">
+      <div class="grid-2">
+        <div class="field">
+          <label>Start at (seconds)</label>
+          <input type="number" id="startSec" value="0" min="0" step="0.5" />
+        </div>
+        <div class="field">
+          <label>Track for (seconds)</label>
+          <input type="number" id="durSec" value="6" min="1" max="45" step="1" />
+        </div>
+        <div class="field">
+          <label>Processing FPS</label>
+          <select id="procFps">
+            <option value="24" selected>24 fps (Balanced)</option>
+            <option value="30">30 fps (Sharper)</option>
+            <option value="16">16 fps (Fastest)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>AI Confidence Threshold</label>
+          <select id="confThresh">
+            <option value="0.35">0.35 (Catch faint balls)</option>
+            <option value="0.5" selected>0.50 (RacketVision Default)</option>
+            <option value="0.65">0.65 (Strict)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Color Format</label>
+          <select id="colorOrder">
+            <option value="bgr" selected>BGR (OpenCV / RacketVision)</option>
+            <option value="rgb">RGB (Fallback)</option>
+          </select>
+        </div>
+      </div>
+      <div class="check-row">
+        <label><input type="checkbox" id="chkPlayers" checked /> Also follow Players (MediaPipe)</label>
+      </div>
+    </div>
+
+    <div class="row">
+      <button class="primary" id="btnTrack" style="width:100%;justify-content:center;padding:12px;">Track it with TrackNetV3 →</button>
+    </div>
+  </section>
+
+  <!-- STEP 3: BATCH PROCESSING -->
+  <section id="step3" class="step">
+    <div class="panel progress-wrap">
+      <h2>Running TrackNetV3 AI</h2>
+      <div class="bar-bg"><div class="bar-fill" id="progBar"></div></div>
+      <div class="prog-txt" id="progTxt">Preparing...</div>
+      <button class="danger" id="btnStop">Stop</button>
+    </div>
+  </section>
+
+  <!-- STEP 4: INTERACTIVE REVIEW -->
+  <section id="step4" class="step">
+    <div class="row" style="justify-content:space-between;">
+      <h2>Your game</h2>
+      <div class="row" style="margin:0;">
+        <button id="btnSaveVid">⬇ Save video</button>
+        <button id="btnAdjust">Adjust table</button>
+        <button id="btnNewClip">New clip</button>
+      </div>
+    </div>
+
+    <div class="grid-4" style="margin-bottom:10px;">
+      <div class="stat-card"><div class="stat-k">SHOTS</div><div class="stat-v" id="stShots">0</div></div>
+      <div class="stat-card"><div class="stat-k">RALLY TIME</div><div class="stat-v" id="stRally">0.0s</div></div>
+      <div class="stat-card"><div class="stat-k">PEAK SPEED</div><div class="stat-v" id="stPeak">0 <span style="font-size:11px;color:var(--muted)">km/h</span></div></div>
+      <div class="stat-card"><div class="stat-k">BOUNCES</div><div class="stat-v" id="stBounces">0</div></div>
+    </div>
+
+    <div class="stage" id="playStage">
+      <canvas id="playCanvas" class="full"></canvas>
+    </div>
+
+    <div class="scrubber">
+      <button id="btnPlayPause" style="padding:6px 12px;">▶</button>
+      <button id="btnRate" style="padding:6px 10px;">1×</button>
+      <input type="range" id="playSeek" min="0" max="1" step="0.01" value="0" />
+      <span id="playTime">0.0s</span>
+    </div>
+
+    <div class="row">
+      <button class="chip on" data-layer="ball">Ball</button>
+      <button class="chip on" data-layer="players">Players</button>
+      <button class="chip on" data-layer="table">Table</button>
+      <button class="chip on" data-layer="speeds">Speeds</button>
+      <button class="chip" data-layer="closeup">Close-up</button>
+    </div>
+
+    <div class="panel">
+      <div class="tabs">
+        <button class="tab active" id="tabSpots">Landing spots</button>
+        <button class="tab" id="tab3D">3D replay</button>
+      </div>
+
+      <div id="viewSpots" class="viz-box">
+        <canvas id="mapCanvas" width="180" height="324"></canvas>
+        <div class="legend">Solid dots = AI-detected bounces · Hollow rings = interpolated bounces</div>
+      </div>
+
+      <div id="view3D" class="viz-box" style="display:none;">
+        <canvas id="replay3d" width="640" height="320"></canvas>
+        <div class="legend">Drag left/right to rotate the 3D table replay.</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<video id="video" playsinline muted crossorigin="anonymous"></video>
+
+<script type="module">
+import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/";
+ort.env.wasm.numThreads = 1;
+
+const video = document.getElementById('video');
+const calibCanvas = document.getElementById('calibCanvas');
+const cctx = calibCanvas.getContext('2d');
+const playCanvas = document.getElementById('playCanvas');
+const pctx = playCanvas.getContext('2d');
+const mapCanvas = document.getElementById('mapCanvas');
+const mctx = mapCanvas.getContext('2d');
+const replay3d = document.getElementById('replay3d');
+const r3ctx = replay3d.getContext('2d');
+const aiBadge = document.getElementById('aiBadge');
+const onnxBadge = document.getElementById('onnxBadge');
+
+const MW = 512, MH = 288, SEQ = 4;
+const workCanvas = document.createElement('canvas');
+workCanvas.width = MW; workCanvas.height = MH;
+const wctx = workCanvas.getContext('2d', { willReadFrequently: true });
+
+let ortSession = null;
+let ortBackend = "WASM";
+let poseLandmarker = null;
+const POSE_LINKS = [
+  [11,12],[11,13],[13,15],[12,14],[14,16],
+  [11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]
+];
+
+async function createOnnxSession(arrayBuffer) {
+  onnxBadge.textContent = "ONNX: Loading...";
+  document.getElementById('modelStatus').textContent = "Initializing TrackNetV3...";
+  const bytes = new Uint8Array(arrayBuffer);
+  try {
+    if (navigator.gpu) {
+      ortSession = await ort.InferenceSession.create(bytes, { executionProviders: ['webgpu'] });
+      ortBackend = "WebGPU";
+    } else {
+      throw new Error("No WebGPU");
+    }
+  } catch {
+    ortSession = await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] });
+    ortBackend = "WASM";
+  }
+  onnxBadge.textContent = `TrackNetV3 Ready (${ortBackend})`;
+  onnxBadge.className = "badge ready";
+  document.getElementById('modelStatus').textContent = `✓ tracknetv3.onnx loaded (${ortBackend})`;
+  document.getElementById('modelSub').textContent = ortBackend === "WebGPU"
+    ? "GPU acceleration active! Choose a video clip below."
+    : "Running on CPU (WASM). Host on GitHub Pages (HTTPS) to unlock fast WebGPU.";
+}
+
+(async function tryAutoLoadOnnx() {
+  if (location.protocol.startsWith('http')) {
+    try {
+      const res = await fetch('./tracknetv3.onnx');
+      if (res.ok) await createOnnxSession(await res.arrayBuffer());
+    } catch {}
+  }
+})();
+
+document.getElementById('onnxInput').onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    await createOnnxSession(await file.arrayBuffer());
+  } catch (err) {
+    onnxBadge.textContent = "ONNX Load Error";
+    document.getElementById('modelStatus').textContent = "Error loading ONNX: " + err.message;
+  }
+  e.target.value = '';
+};
+
+async function initMediaPipe() {
+  try {
+    const vision = await FilesetResolver.forVisionTasks(
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+    );
+    const modelUrl = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+    poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+      baseOptions: { modelAssetPath: modelUrl, delegate: "GPU" },
+      runningMode: "IMAGE", numPoses: 2,
+      minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4
+    }).catch(() => PoseLandmarker.createFromOptions(vision, {
+      baseOptions: { modelAssetPath: modelUrl, delegate: "CPU" },
+      runningMode: "IMAGE", numPoses: 2
+    }));
+    aiBadge.textContent = "MediaPipe Ready";
+    aiBadge.classList.add("ready");
+  } catch {
+    aiBadge.textContent = "MediaPipe Offline";
+  }
+}
+initMediaPipe();
+
+let videoUrl = null;
+let corners = [
+  { x: 0.28, y: 0.48 }, { x: 0.72, y: 0.48 },
+  { x: 0.78, y: 0.68 }, { x: 0.22, y: 0.68 }
+];
+let dragIdx = -1, H = null, Hinv = null, abortFlag = false;
+let trackFrames = [], bounces = [], shots = [];
+let clipStart = 0, clipEnd = 6;
+
+const layers = { ball: true, players: true, table: true, speeds: true, closeup: false };
+let playRate = 1.0, playLoopId = null;
+let yaw3D = 0.55, pitch3D = 0.42, drag3D = null;
+
+function showStep(n) {
+  document.querySelectorAll('.step').forEach((s, i) => s.classList.toggle('active', i === n - 1));
+}
+
+function computeHomography(src, dst) {
+  const A = [], B = [];
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = src[i], [u, v] = dst[i];
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); B.push(u);
+    A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); B.push(v);
+  }
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    let maxR = i;
+    for (let k = i + 1; k < n; k++) if (Math.abs(A[k][i]) > Math.abs(A[maxR][i])) maxR = k;
+    [A[i], A[maxR]] = [A[maxR], A[i]];
+    [B[i], B[maxR]] = [B[maxR], B[i]];
+    for (let k = i + 1; k < n; k++) {
+      const f = A[k][i] / (A[i][i] || 1e-9);
+      for (let j = i; j < n; j++) A[k][j] -= f * A[i][j];
+      B[k] -= f * B[i];
+    }
+  }
+  const h = new Array(n).fill(0);
+  for (let i = n - 1; i >= 0; i--) {
+    let s = B[i];
+    for (let j = i + 1; j < n; j++) s -= A[i][j] * h[j];
+    h[i] = s / (A[i][i] || 1e-9);
+  }
+  return [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], 1];
+}
+
+function projectPt(M, x, y) {
+  const w = M[6] * x + M[7] * y + M[8];
+  return { u: (M[0] * x + M[1] * y + M[2]) / w, v: (M[3] * x + M[4] * y + M[5]) / w };
+}
+
+function updateHomography() {
+  const src = corners.map(c => [c.x, c.y]);
+  const dst = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  H = computeHomography(src, dst);
+  Hinv = computeHomography(dst, src);
+}
+
+function seekTo(t) {
+  return new Promise((resolve) => {
+    const clamped = Math.max(0, Math.min(video.duration - 0.01, t));
+    if (Math.abs(video.currentTime - clamped) < 0.002) return resolve();
+    let done = false;
+    const finish = () => { if (!done) { done = true; video.removeEventListener('seeked', finish); resolve(); } };
+    video.addEventListener('seeked', finish);
+    setTimeout(finish, 350);
+    video.currentTime = clamped;
+  });
+}
+
+function loadClip(file) {
+  if (!file) return;
+  if (videoUrl) URL.revokeObjectURL(videoUrl);
+  videoUrl = URL.createObjectURL(file);
+  video.src = videoUrl;
+  video.load();
+  video.onloadedmetadata = async () => {
+    calibCanvas.width = video.videoWidth;
+    calibCanvas.height = video.videoHeight;
+    playCanvas.width = video.videoWidth;
+    playCanvas.height = video.videoHeight;
+    document.getElementById('calibStage').style.aspectRatio = `${video.videoWidth}/${video.videoHeight}`;
+    document.getElementById('playStage').style.aspectRatio = `${video.videoWidth}/${video.videoHeight}`;
+    document.getElementById('startSec').value = 0;
+    document.getElementById('durSec').value = Math.min(10, Math.max(1, Math.floor(video.duration)));
+    await seekTo(0.05);
+    updateHomography();
+    showStep(2);
+    drawCalib();
+  };
+}
+
+document.getElementById('fileInput').onchange = (e) => { loadClip(e.target.files[0]); e.target.value = ''; };
+const dz = document.getElementById('dropzone');
+dz.ondragover = (e) => { e.preventDefault(); dz.classList.add('drag'); };
+dz.ondragleave = () => dz.classList.remove('drag');
+dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove('drag'); loadClip(e.dataTransfer.files[0]); };
+
+function drawCalib() {
+  cctx.drawImage(video, 0, 0, calibCanvas.width, calibCanvas.height);
+  updateHomography();
+
+  cctx.strokeStyle = 'rgba(250,204,21,0.9)'; cctx.lineWidth = 2.5;
+  cctx.beginPath();
+  corners.forEach((c, i) => i === 0 ? cctx.moveTo(c.x * calibCanvas.width, c.y * calibCanvas.height) : cctx.lineTo(c.x * calibCanvas.width, c.y * calibCanvas.height));
+  cctx.closePath(); cctx.stroke();
+
+  const n1 = projectPt(Hinv, 0.5, 0), n2 = projectPt(Hinv, 0.5, 1);
+  cctx.strokeStyle = '#fff'; cctx.lineWidth = 2.5; cctx.setLineDash([6, 4]);
+  cctx.beginPath();
+  cctx.moveTo(n1.u * calibCanvas.width, n1.v * calibCanvas.height);
+  cctx.lineTo(n2.u * calibCanvas.width, n2.v * calibCanvas.height);
+  cctx.stroke(); cctx.setLineDash([]);
+
+  corners.forEach((c) => {
+    const x = c.x * calibCanvas.width, y = c.y * calibCanvas.height;
+    cctx.fillStyle = '#facc15';
+    cctx.beginPath(); cctx.arc(x, y, 11, 0, Math.PI * 2); cctx.fill();
+    cctx.strokeStyle = '#000'; cctx.lineWidth = 2.5; cctx.stroke();
+  });
+
+  if (dragIdx >= 0) {
+    const c = corners[dragIdx];
+    const px = c.x * calibCanvas.width, py = c.y * calibCanvas.height;
+    const r = Math.max(54, Math.min(calibCanvas.width, calibCanvas.height) * 0.14);
+    const srcHalf = r / 4;
+    let lx = px, ly = py - r * 1.65;
+    if (ly - r < 8) ly = py + r * 1.65;
+    lx = Math.max(r + 8, Math.min(calibCanvas.width - r - 8, lx));
+    ly = Math.max(r + 8, Math.min(calibCanvas.height - r - 8, ly));
+
+    cctx.save();
+    cctx.beginPath(); cctx.arc(lx, ly, r, 0, Math.PI * 2); cctx.clip();
+    cctx.fillStyle = '#000'; cctx.fillRect(lx - r, ly - r, r * 2, r * 2);
+    cctx.drawImage(video, px - srcHalf, py - srcHalf, srcHalf * 2, srcHalf * 2, lx - r, ly - r, r * 2, r * 2);
+    cctx.strokeStyle = '#ef4444'; cctx.lineWidth = 1.5;
+    cctx.beginPath();
+    cctx.moveTo(lx - r, ly); cctx.lineTo(lx + r, ly);
+    cctx.moveTo(lx, ly - r); cctx.lineTo(lx, ly + r);
+    cctx.stroke();
+    cctx.restore();
+
+    cctx.strokeStyle = '#facc15'; cctx.lineWidth = 3.5;
+    cctx.beginPath(); cctx.arc(lx, ly, r, 0, Math.PI * 2); cctx.stroke();
+  }
+}
+
+function normEvt(el, e) {
+  const rect = el.getBoundingClientRect();
+  return {
+    x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+    y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
+  };
+}
+
+calibCanvas.addEventListener('pointerdown', (e) => {
+  const pt = normEvt(calibCanvas, e);
+  let best = -1, bestD = 0.08;
+  corners.forEach((c, i) => {
+    const d = Math.hypot(c.x - pt.x, c.y - pt.y);
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  if (best >= 0) {
+    dragIdx = best;
+    calibCanvas.setPointerCapture(e.pointerId);
+    drawCalib();
+  }
+});
+calibCanvas.addEventListener('pointermove', (e) => {
+  if (dragIdx < 0) return;
+  corners[dragIdx] = normEvt(calibCanvas, e);
+  drawCalib();
+});
+calibCanvas.addEventListener('pointerup', () => { dragIdx = -1; drawCalib(); });
+
+document.getElementById('btnFlipNet').onclick = () => {
+  corners = [corners[1], corners[2], corners[3], corners[0]];
+  drawCalib();
+};
+document.getElementById('btnResetDots').onclick = () => {
+  corners = [{ x: 0.28, y: 0.48 }, { x: 0.72, y: 0.48 }, { x: 0.78, y: 0.68 }, { x: 0.22, y: 0.68 }];
+  drawCalib();
+};
+document.getElementById('btnOtherClip1').onclick = () => showStep(1);
+document.getElementById('startSec').onchange = async (e) => {
+  await seekTo(parseFloat(e.target.value) || 0);
+  drawCalib();
+};
+
+// STEP 3: TRACKNET V3 ONNX (OpenCV BGR + Blob Centroid Extraction)
+document.getElementById('btnStop').onclick = () => { abortFlag = true; };
+
+function rgbaToCHW(rgba, dst, channelOffset, isBGR) {
+  const plane = MW * MH;
+  const off0 = channelOffset * plane;
+  const off1 = (channelOffset + 1) * plane;
+  const off2 = (channelOffset + 2) * plane;
+  if (isBGR) {
+    for (let i = 0, p = 0; i < plane; i++, p += 4) {
+      dst[off0 + i] = rgba[p + 2] / 255.0; // B
+      dst[off1 + i] = rgba[p + 1] / 255.0; // G
+      dst[off2 + i] = rgba[p] / 255.0;     // R
+    }
+  } else {
+    for (let i = 0, p = 0; i < plane; i++, p += 4) {
+      dst[off0 + i] = rgba[p] / 255.0;     // R
+      dst[off1 + i] = rgba[p + 1] / 255.0; // G
+      dst[off2 + i] = rgba[p + 2] / 255.0; // B
+    }
+  }
+}
+
+function extractBallFromHeatmap(outData, offset, thresh) {
+  const plane = MW * MH;
+  let maxVal = -Infinity, maxIdx = -1;
+  for (let i = 0; i < plane; i++) {
+    const v = outData[offset + i];
+    if (v > maxVal) { maxVal = v; maxIdx = i; }
+  }
+  if (maxVal < thresh || maxIdx < 0) return null;
+
+  const px = maxIdx % MW;
+  const py = Math.floor(maxIdx / MW);
+  let sumX = 0, sumY = 0, sumW = 0, count = 0;
+  for (let dy = -5; dy <= 5; dy++) {
+    const y = py + dy;
+    if (y < 0 || y >= MH) continue;
+    const rowOff = offset + y * MW;
+    for (let dx = -5; dx <= 5; dx++) {
+      const x = px + dx;
+      if (x < 0 || x >= MW) continue;
+      const v = outData[rowOff + x];
+      if (v > thresh) {
+        sumX += x * v;
+        sumY += y * v;
+        sumW += v;
+        count++;
+      }
+    }
+  }
+  if (count < 2 || sumW <= 0) return null;
+  return { x: (sumX / sumW) / MW, y: (sumY / sumW) / MH, conf: sumW / count };
+}
+
+document.getElementById('btnTrack').onclick = async () => {
+  if (!ortSession) {
+    alert("Please load tracknetv3.onnx first on Step 1!");
+    showStep(1);
+    return;
+  }
+
+  abortFlag = false;
+  showStep(3);
+  updateHomography();
+
+  const progBar = document.getElementById('progBar');
+  const progTxt = document.getElementById('progTxt');
+  clipStart = Math.max(0, parseFloat(document.getElementById('startSec').value) || 0);
+  const dur = Math.max(1, parseFloat(document.getElementById('durSec').value) || 6);
+  clipEnd = Math.min(video.duration, clipStart + dur);
+  const fps = parseInt(document.getElementById('procFps').value, 10);
+  const confThresh = parseFloat(document.getElementById('confThresh').value);
+  const isBGR = document.getElementById('colorOrder').value === 'bgr';
+  const followPlayers = document.getElementById('chkPlayers').checked;
+
+  // PASS 1: Build Median Background (9 samples)
+  progTxt.textContent = "Pass 1/3: Computing median background...";
+  progBar.style.width = "5%";
+  const N_MED = 9;
+  const plane = MW * MH;
+  const bgSamples = [];
+  for (let i = 0; i < N_MED; i++) {
+    if (abortFlag) return showStep(2);
+    const t = clipStart + (clipEnd - clipStart) * (i / (N_MED - 1));
+    await seekTo(t);
+    wctx.drawImage(video, 0, 0, MW, MH);
+    bgSamples.push(new Uint8ClampedArray(wctx.getImageData(0, 0, MW, MH).data));
+  }
+  const medianRGBA = new Uint8ClampedArray(plane * 4);
+  const tmp = new Uint8Array(N_MED);
+  for (let p = 0; p < plane * 4; p += 4) {
+    for (let c = 0; c < 3; c++) {
+      for (let i = 0; i < N_MED; i++) tmp[i] = bgSamples[i][p + c];
+      tmp.sort();
+      medianRGBA[p + c] = tmp[4];
+    }
+    medianRGBA[p + 3] = 255;
+  }
+
+  // PASS 2: Run TrackNetV3 ONNX in 4-frame batches
+  const totalFrames = Math.max(SEQ, Math.floor((clipEnd - clipStart) * fps));
+  const rawDetections = [];
+  const inputBuffer = new Float32Array(15 * plane);
+  rgbaToCHW(medianRGBA, inputBuffer, 0, isBGR);
+
+  const inputName = ortSession.inputNames[0];
+  const outputName = ortSession.outputNames[0];
+
+  for (let base = 0; base < totalFrames; base += SEQ) {
+    if (abortFlag) return showStep(2);
+    const batchTimes = [];
+    const batchPoses = [];
+
+    for (let s = 0; s < SEQ; s++) {
+      const fIdx = Math.min(totalFrames - 1, base + s);
+      const t = clipStart + fIdx / fps;
+      batchTimes.push(t);
+      await seekTo(t);
+      wctx.drawImage(video, 0, 0, MW, MH);
+      const rgba = wctx.getImageData(0, 0, MW, MH).data;
+      rgbaToCHW(rgba, inputBuffer, 3 + s * 3, isBGR);
+
+      if (followPlayers && poseLandmarker) {
+        if (s === 0) {
+          try { batchPoses.push(poseLandmarker.detect(workCanvas).landmarks || []); }
+          catch { batchPoses.push([]); }
+        } else {
+          batchPoses.push(batchPoses[0]);
+        }
+      } else {
+        batchPoses.push([]);
+      }
+    }
+
+    const tensor = new ort.Tensor('float32', inputBuffer, [1, 15, MH, MW]);
+    const results = await ortSession.run({ [inputName]: tensor });
+    const outData = results[outputName].data;
+
+    for (let s = 0; s < SEQ; s++) {
+      if (base + s >= totalFrames) break;
+      const ball = extractBallFromHeatmap(outData, s * plane, confThresh);
+      rawDetections.push({ t: batchTimes[s], ball, poses: batchPoses[s] });
+    }
+
+    const doneFrames = Math.min(totalFrames, base + SEQ);
+    const pct = 10 + Math.round((doneFrames / totalFrames) * 84);
+    progBar.style.width = `${pct}%`;
+    progTxt.textContent = `Pass 2/3: TrackNetV3 AI (${ortBackend}) — frame ${doneFrames} / ${totalFrames}`;
+    await new Promise(r => setTimeout(r, 0));
+  }
+
+  // PASS 3: Outlier Filter + Interpolation + Physics
+  progTxt.textContent = "Pass 3/3: Filtering outliers, computing speeds & bounces...";
+  progBar.style.width = "96%";
+  await new Promise(r => setTimeout(r, 20));
+  solvePhysics(rawDetections, fps);
+
+  progBar.style.width = "100%";
+  setupReview();
+  showStep(4);
+};
+
+function solvePhysics(raw, fps) {
+  trackFrames = raw.map(r => ({
+    t: r.t,
+    ball: r.ball ? { x: r.ball.x, y: r.ball.y, interp: false, speed: 0 } : null,
+    poses: r.poses
+  }));
+
+  // 1. Project all detections to table coordinates (u, v) FIRST and filter out-of-bounds noise
+  const tableTopY = Math.min(...corners.map(c => c.y));
+  const tableBotY = Math.max(...corners.map(c => c.y));
+  const tableH = Math.max(0.05, tableBotY - tableTopY);
+
+  for (let k = 0; k < trackFrames.length; k++) {
+    const b = trackFrames[k].ball;
+    if (!b) continue;
+    const pt = projectPt(H, b.x, b.y);
+    // Reject false detections far outside the table / playing area (banners, crowd, lights)
+    if (pt.u < -0.55 || pt.u > 1.55 || pt.v < -0.45 || pt.v > 1.45) {
+      trackFrames[k].ball = null;
+      continue;
+    }
+    b.u = pt.u;
+    b.v = pt.v;
+    const surf = projectPt(Hinv, Math.max(0, Math.min(1, b.u)), Math.max(0, Math.min(1, b.v)));
+    b.z = Math.max(0, Math.min(0.9, ((surf.v - b.y) / tableH) * 0.45));
+  }
+
+  // 2. Remove isolated 1-frame teleport glitches
+  for (let k = 1; k < trackFrames.length - 1; k++) {
+    const b = trackFrames[k].ball;
+    if (!b) continue;
+    const prev = trackFrames[k - 1].ball;
+    const next = trackFrames[k + 1].ball;
+    const farPrev = !prev || Math.hypot(b.x - prev.x, b.y - prev.y) > 0.14;
+    const farNext = !next || Math.hypot(b.x - next.x, b.y - next.y) > 0.14;
+    if (farPrev && farNext) trackFrames[k].ball = null;
+  }
+
+  // 3. Interpolate short missed gaps (up to 5 frames) + project interpolated points
+  let i = 0;
+  while (i < trackFrames.length) {
+    if (trackFrames[i].ball) {
+      let j = i + 1;
+      while (j < trackFrames.length && !trackFrames[j].ball) j++;
+      const gap = j - i - 1;
+      if (j < trackFrames.length && gap > 0 && gap <= 5) {
+        const a = trackFrames[i].ball, b = trackFrames[j].ball;
+        if (Math.hypot(b.x - a.x, b.y - a.y) < 0.30) {
+          for (let k = 1; k <= gap; k++) {
+            const s = k / (gap + 1);
+            const ix = a.x + (b.x - a.x) * s;
+            const iy = a.y + (b.y - a.y) * s;
+            const pt = projectPt(H, ix, iy);
+            const surf = projectPt(Hinv, Math.max(0, Math.min(1, pt.u)), Math.max(0, Math.min(1, pt.v)));
+            trackFrames[i + k].ball = {
+              x: ix, y: iy, u: pt.u, v: pt.v,
+              z: Math.max(0, Math.min(0.9, ((surf.v - iy) / tableH) * 0.45)),
+              interp: true, speed: 0
+            };
+          }
+        }
+      }
+      i = j;
+    } else { i++; }
+  }
+
+  // 4. SECOND PASS: Now that every frame has valid (u, v), compute Speed, Shots & Bounces
+  bounces = [];
+  shots = [];
+  const dt = 1 / fps;
+  let lastSide = null, lastShotT = -10, lastBounceT = -10;
+  let peakSpd = 0, firstBallT = null, lastBallT = null;
+
+  for (let k = 0; k < trackFrames.length; k++) {
+    const b = trackFrames[k].ball;
+    if (!b) continue;
+    const t = trackFrames[k].t;
+    if (firstBallT === null) firstBallT = t;
+    lastBallT = t;
+
+    if (k >= 1 && k < trackFrames.length - 1 && trackFrames[k - 1].ball && trackFrames[k + 1].ball) {
+      const b1 = trackFrames[k - 1].ball, b2 = trackFrames[k + 1].ball;
+      const du = (b2.u - b1.u) * 2.74;
+      const dv = (b2.v - b1.v) * 1.525 * 0.65;
+      const kmh = (Math.hypot(du, dv) / (2 * dt)) * 3.6;
+      b.speed = (kmh > 3 && kmh < 135) ? kmh : 0;
+      if (b.speed > peakSpd) peakSpd = b.speed;
+    }
+
+    const side = b.u < 0.47 ? 'P1' : (b.u > 0.53 ? 'P2' : null);
+    if (side) {
+      if (lastSide && side !== lastSide && t - lastShotT > 0.30) {
+        shots.push({ t, side: lastSide, speed: Math.round(b.speed), x: b.x, y: b.y });
+        lastShotT = t;
+      }
+      lastSide = side;
+    }
+
+    if (k >= 1 && k < trackFrames.length - 1 && trackFrames[k - 1].ball && trackFrames[k + 1].ball) {
+      const vy1 = b.y - trackFrames[k - 1].ball.y;
+      const vy2 = trackFrames[k + 1].ball.y - b.y;
+      if (vy1 > 0.004 && vy2 < -0.002 && t - lastBounceT > 0.22) {
+        if (b.u >= 0.0 && b.u <= 1.0 && b.v >= 0.0 && b.v <= 1.0) {
+          bounces.push({
+            t, u: b.u, v: b.v, x: b.x, y: b.y,
+            interp: b.interp, side: b.u < 0.5 ? 'P1' : 'P2'
+          });
+          lastBounceT = t;
+        }
+      }
+    }
+  }
+
+  document.getElementById('stShots').textContent = shots.length;
+  document.getElementById('stRally').textContent = firstBallT !== null ? `${(lastBallT - firstBallT).toFixed(1)}s` : '0.0s';
+  document.getElementById('stPeak').innerHTML = `${Math.round(peakSpd)} <span style="font-size:11px;color:var(--muted)">km/h</span>`;
+  document.getElementById('stBounces').textContent = bounces.length;
+}
+
+// STEP 4: INTERACTIVE REVIEW
+function setupReview() {
+  const seek = document.getElementById('playSeek');
+  seek.min = clipStart; seek.max = clipEnd; seek.value = clipStart;
+  video.currentTime = clipStart;
+  video.playbackRate = playRate;
+  drawLandingSpots();
+  draw3DReplay();
+  if (!playLoopId) playLoopId = requestAnimationFrame(renderPlayback);
+}
+
+function getFrameAt(t) {
+  if (trackFrames.length === 0) return { idx: -1, frame: null };
+  let idx = Math.round((t - clipStart) / ((clipEnd - clipStart) / Math.max(1, trackFrames.length - 1)));
+  idx = Math.max(0, Math.min(trackFrames.length - 1, idx));
+  return { idx, frame: trackFrames[idx] };
+}
+
+function speedCol(kmh) {
+  if (kmh < 25) return '#38bdf8';
+  if (kmh < 50) return '#22c55e';
+  if (kmh < 75) return '#facc15';
+  return '#ef4444';
+}
+
+function renderPlayback() {
+  if (document.getElementById('step4').classList.contains('active') && video.readyState >= 2) {
+    if (!video.paused && video.currentTime >= clipEnd) video.currentTime = clipStart;
+    const t = video.currentTime;
+    document.getElementById('playSeek').value = t;
+    document.getElementById('playTime').textContent = `${(t - clipStart).toFixed(1)}s`;
+
+    const { idx, frame } = getFrameAt(t);
+    const W = playCanvas.width, Hh = playCanvas.height;
+
+    pctx.save();
+    if (layers.closeup && frame && frame.ball) {
+      const z = 2.1;
+      const cx = frame.ball.x * W, cy = frame.ball.y * Hh;
+      const tx = Math.max(W - W * z, Math.min(0, W / 2 - cx * z));
+      const ty = Math.max(Hh - Hh * z, Math.min(0, Hh / 2 - cy * z));
+      pctx.translate(tx, ty);
+      pctx.scale(z, z);
+    }
+
+    pctx.drawImage(video, 0, 0, W, Hh);
+
+    if (layers.table) {
+      pctx.strokeStyle = 'rgba(250,204,21,0.75)'; pctx.lineWidth = 2;
+      pctx.beginPath();
+      corners.forEach((c, i) => i === 0 ? pctx.moveTo(c.x * W, c.y * Hh) : pctx.lineTo(c.x * W, c.y * Hh));
+      pctx.closePath(); pctx.stroke();
+      const n1 = projectPt(Hinv, 0.5, 0), n2 = projectPt(Hinv, 0.5, 1);
+      pctx.strokeStyle = 'rgba(255,255,255,0.7)'; pctx.setLineDash([5, 4]);
+      pctx.beginPath(); pctx.moveTo(n1.u * W, n1.v * Hh); pctx.lineTo(n2.u * W, n2.v * Hh); pctx.stroke();
+      pctx.setLineDash([]);
+    }
+
+    if (layers.players && frame && frame.poses.length > 0) {
+      const sorted = [...frame.poses].sort((a, b) => (a[0]?.x || 0) - (b[0]?.x || 0));
+      sorted.forEach((lm, pi) => {
+        pctx.strokeStyle = pi === 0 ? '#38bdf8' : '#fb923c'; pctx.lineWidth = 2.5;
+        POSE_LINKS.forEach(([a, b]) => {
+          if (lm[a]?.visibility > 0.4 && lm[b]?.visibility > 0.4) {
+            pctx.beginPath();
+            pctx.moveTo(lm[a].x * W, lm[a].y * Hh);
+            pctx.lineTo(lm[b].x * W, lm[b].y * Hh);
+            pctx.stroke();
+          }
+        });
+      });
+    }
+
+    if (layers.ball && idx >= 0) {
+      const start = Math.max(0, idx - 14);
+      for (let k = start + 1; k <= idx; k++) {
+        const a = trackFrames[k - 1].ball, b = trackFrames[k].ball;
+        if (!a || !b || Math.hypot(b.x - a.x, b.y - a.y) > 0.16) continue;
+        pctx.strokeStyle = speedCol(b.speed);
+        pctx.globalAlpha = (k - start) / 14;
+        pctx.lineWidth = 3 + ((k - start) / 14) * 4;
+        pctx.beginPath(); pctx.moveTo(a.x * W, a.y * Hh); pctx.lineTo(b.x * W, b.y * Hh); pctx.stroke();
+      }
+      pctx.globalAlpha = 1;
+
+      if (frame?.ball) {
+        const b = frame.ball;
+        const bx = b.x * W, by = b.y * Hh, col = speedCol(b.speed);
+        pctx.strokeStyle = col; pctx.lineWidth = 3;
+        if (b.interp) pctx.setLineDash([4, 3]);
+        pctx.beginPath(); pctx.arc(bx, by, 13, 0, Math.PI * 2); pctx.stroke();
+        pctx.setLineDash([]);
+        pctx.fillStyle = '#facc15';
+        pctx.beginPath(); pctx.arc(bx, by, 5.5, 0, Math.PI * 2); pctx.fill();
+
+        if (layers.speeds && b.speed >= 8) {
+          const txt = `${Math.round(b.speed)} km/h`;
+          pctx.font = '800 13px system-ui';
+          const tw = pctx.measureText(txt).width + 10;
+          pctx.fillStyle = 'rgba(8,11,16,0.85)';
+          pctx.fillRect(bx - tw / 2, by - 34, tw, 18);
+          pctx.fillStyle = col;
+          pctx.fillText(txt, bx - tw / 2 + 5, by - 21);
+        }
+      }
+    }
+
+    bounces.forEach(b => {
+      const age = (t - b.t) / 0.7;
+      if (age >= 0 && age < 1) {
+        pctx.strokeStyle = b.side === 'P1' ? '#38bdf8' : '#fb923c';
+        pctx.globalAlpha = 1 - age; pctx.lineWidth = 3;
+        pctx.beginPath();
+        pctx.ellipse(b.x * W, b.y * Hh, 8 + age * 26, 4 + age * 11, 0, 0, Math.PI * 2);
+        pctx.stroke(); pctx.globalAlpha = 1;
+      }
+    });
+
+    pctx.restore();
+    draw3DReplay(t);
+  }
+  playLoopId = requestAnimationFrame(renderPlayback);
+}
+
+function drawLandingSpots() {
+  const W = mapCanvas.width, Hh = mapCanvas.height;
+  mctx.clearRect(0, 0, W, Hh);
+  mctx.strokeStyle = '#64748b'; mctx.lineWidth = 2;
+  mctx.strokeRect(12, 12, W - 24, Hh - 24);
+  mctx.strokeStyle = 'rgba(100,116,139,0.35)';
+  mctx.beginPath(); mctx.moveTo(W / 2, 12); mctx.lineTo(W / 2, Hh - 12); mctx.stroke();
+  mctx.strokeStyle = '#94a3b8'; mctx.setLineDash([4, 3]);
+  mctx.beginPath(); mctx.moveTo(8, Hh / 2); mctx.lineTo(W - 8, Hh / 2); mctx.stroke();
+  mctx.setLineDash([]);
+
+  bounces.forEach(b => {
+    const x = 12 + b.v * (W - 24), y = 12 + b.u * (Hh - 24);
+    const col = b.side === 'P1' ? '#38bdf8' : '#fb923c';
+    mctx.beginPath(); mctx.arc(x, y, 5, 0, Math.PI * 2);
+    if (b.interp) { mctx.strokeStyle = col; mctx.lineWidth = 2; mctx.stroke(); }
+    else { mctx.fillStyle = col; mctx.fill(); }
+  });
+}
+
+function proj3D(x, y, z) {
+  const cx = Math.cos(yaw3D), sx = Math.sin(yaw3D);
+  const cp = Math.cos(pitch3D), sp = Math.sin(pitch3D);
+  const rx = x * cx - y * sx, ry = x * sx + y * cx, rz = z * cp - ry * sp;
+  const f = 360 / (ry * cp + z * sp + 4.2);
+  return { x: replay3d.width / 2 + rx * f, y: replay3d.height * 0.62 - rz * f };
+}
+
+function draw3DReplay(curT = clipStart) {
+  if (document.getElementById('view3D').style.display === 'none') return;
+  r3ctx.clearRect(0, 0, replay3d.width, replay3d.height);
+
+  const tPts = [[-1.37, -0.76, 0], [1.37, -0.76, 0], [1.37, 0.76, 0], [-1.37, 0.76, 0]].map(p => proj3D(...p));
+  r3ctx.fillStyle = '#152238'; r3ctx.strokeStyle = '#64748b'; r3ctx.lineWidth = 2;
+  r3ctx.beginPath();
+  tPts.forEach((p, i) => i === 0 ? r3ctx.moveTo(p.x, p.y) : r3ctx.lineTo(p.x, p.y));
+  r3ctx.closePath(); r3ctx.fill(); r3ctx.stroke();
+
+  const net = [[0, -0.82, 0], [0, 0.82, 0], [0, 0.82, 0.15], [0, -0.82, 0.15]].map(p => proj3D(...p));
+  r3ctx.fillStyle = 'rgba(255,255,255,0.18)'; r3ctx.strokeStyle = '#cbd5e1'; r3ctx.lineWidth = 1.5;
+  r3ctx.beginPath();
+  net.forEach((p, i) => i === 0 ? r3ctx.moveTo(p.x, p.y) : r3ctx.lineTo(p.x, p.y));
+  r3ctx.closePath(); r3ctx.fill(); r3ctx.stroke();
+
+  for (let i = 1; i < trackFrames.length; i++) {
+    const a = trackFrames[i - 1].ball, b = trackFrames[i].ball;
+    if (!a || !b || Math.hypot(b.u - a.u, b.v - a.v) > 0.30) continue;
+    const p1 = proj3D((a.u - 0.5) * 2.74, (a.v - 0.5) * 1.525, a.z);
+    const p2 = proj3D((b.u - 0.5) * 2.74, (b.v - 0.5) * 1.525, b.z);
+    r3ctx.strokeStyle = trackFrames[i].t <= curT ? speedCol(b.speed) : 'rgba(148,163,184,0.22)';
+    r3ctx.lineWidth = trackFrames[i].t <= curT ? 3 : 1.5;
+    r3ctx.beginPath(); r3ctx.moveTo(p1.x, p1.y); r3ctx.lineTo(p2.x, p2.y); r3ctx.stroke();
+  }
+
+  const { frame } = getFrameAt(curT);
+  if (frame?.ball) {
+    const b = frame.ball;
+    const bp = proj3D((b.u - 0.5) * 2.74, (b.v - 0.5) * 1.525, b.z);
+    r3ctx.fillStyle = '#facc15';
+    r3ctx.beginPath(); r3ctx.arc(bp.x, bp.y, 6, 0, Math.PI * 2); r3ctx.fill();
+  }
+}
+
+replay3d.addEventListener('pointerdown', (e) => { drag3D = e.clientX; replay3d.setPointerCapture(e.pointerId); });
+replay3d.addEventListener('pointermove', (e) => {
+  if (drag3D === null) return;
+  yaw3D += (e.clientX - drag3D) * 0.01;
+  drag3D = e.clientX;
+  draw3DReplay(video.currentTime);
+});
+replay3d.addEventListener('pointerup', () => { drag3D = null; });
+
+document.getElementById('btnPlayPause').onclick = () => {
+  if (video.paused) video.play(); else video.pause();
+  document.getElementById('btnPlayPause').textContent = video.paused ? '▶' : '⏸';
+};
+document.getElementById('btnRate').onclick = () => {
+  playRate = playRate === 1 ? 0.5 : (playRate === 0.5 ? 0.25 : 1);
+  video.playbackRate = playRate;
+  document.getElementById('btnRate').textContent = `${playRate}×`;
+};
+document.getElementById('playSeek').oninput = (e) => { video.currentTime = parseFloat(e.target.value); };
+
+document.querySelectorAll('[data-layer]').forEach(btn => {
+  btn.onclick = () => {
+    const k = btn.dataset.layer;
+    layers[k] = !layers[k];
+    btn.classList.toggle('on', layers[k]);
+  };
+});
+
+document.getElementById('tabSpots').onclick = () => {
+  document.getElementById('tabSpots').classList.add('active');
+  document.getElementById('tab3D').classList.remove('active');
+  document.getElementById('viewSpots').style.display = 'flex';
+  document.getElementById('view3D').style.display = 'none';
+};
+document.getElementById('tab3D').onclick = () => {
+  document.getElementById('tab3D').classList.add('active');
+  document.getElementById('tabSpots').classList.remove('active');
+  document.getElementById('view3D').style.display = 'flex';
+  document.getElementById('viewSpots').style.display = 'none';
+  draw3DReplay(video.currentTime);
+};
+
+document.getElementById('btnAdjust').onclick = async () => {
+  video.pause();
+  await seekTo(clipStart);
+  showStep(2);
+  drawCalib();
+};
+document.getElementById('btnNewClip').onclick = () => { video.pause(); showStep(1); };
+
+document.getElementById('btnSaveVid').onclick = async () => {
+  const btn = document.getElementById('btnSaveVid');
+  btn.textContent = 'Recording...';
+  video.pause();
+  video.currentTime = clipStart;
+  video.playbackRate = 1.0;
+
+  const stream = playCanvas.captureStream(30);
+  const rec = new MediaRecorder(stream, { mimeType: 'video/webm' });
+  const chunks = [];
+  rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+  rec.onstop = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(chunks, { type: 'video/webm' }));
+    a.download = `tracknetv3-${Date.now()}.webm`;
+    a.click();
+    btn.textContent = '⬇ Save video';
+  };
+  rec.start();
+  await video.play();
+  const stopCheck = setInterval(() => {
+    if (video.currentTime >= clipEnd - 0.05 || video.paused) {
+      clearInterval(stopCheck);
+      video.pause();
+      rec.stop();
+    }
+  }, 80);
+};
+</script>
+</body>
+</html>
