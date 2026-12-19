@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>TT Vision Pro — TrackNetV3 WebGPU · Hawber Ata</title>
+<title>TT Vision Pro — TrackNetV3 + RacketPose · Hawber Ata</title>
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.webgpu.min.js"></script>
 <style>
   :root {
@@ -109,16 +109,18 @@
   .model-box {
     display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
     background: var(--surface); backdrop-filter: blur(14px);
-    border: 1px solid var(--border); border-radius: 16px; padding: 15px 16px; margin-bottom: 14px;
+    border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; margin-bottom: 10px;
     box-shadow: var(--shadow);
   }
-  .model-title { font-size: 14px; font-weight: 800; }
-  .model-sub { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
+  .model-title { font-size: 13.5px; font-weight: 800; }
+  .model-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
+  .mini-bar { width: 100%; height: 5px; background: var(--surface2); border-radius: 99px; overflow: hidden; margin-top: 8px; display: none; }
+  .mini-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #facc15); transition: width 0.15s; }
 
   .dropzone {
     display: block; border: 2px dashed var(--border); background: var(--surface);
-    border-radius: 18px; padding: 46px 22px; text-align: center; cursor: pointer;
-    transition: all 0.2s; box-shadow: var(--shadow);
+    border-radius: 18px; padding: 42px 22px; text-align: center; cursor: pointer;
+    transition: all 0.2s; box-shadow: var(--shadow); margin-top: 14px;
   }
   .dropzone:hover, .dropzone.drag { border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 14px 36px var(--accent-glow); }
   .drop-icon { font-size: 32px; margin-bottom: 10px; }
@@ -142,7 +144,7 @@
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
   button, label.btn {
     background: var(--surface); color: var(--text); border: 1px solid var(--border);
-    padding: 9px 14px; border-radius: 11px; font-size: 13px; font-weight: 700; cursor: pointer;
+    padding: 8px 13px; border-radius: 11px; font-size: 12.5px; font-weight: 700; cursor: pointer;
     display: inline-flex; align-items: center; gap: 6px; user-select: none; transition: all 0.15s;
   }
   button:hover, label.btn:hover { border-color: rgba(250, 204, 21, 0.5); }
@@ -164,7 +166,7 @@
     width: 100%; background: var(--surface2); color: var(--text); border: 1px solid var(--border);
     padding: 9px 10px; border-radius: 10px; font-size: 13px; font-weight: 600; outline: none;
   }
-  .check-row { display: flex; gap: 16px; align-items: center; font-size: 13px; margin-top: 12px; font-weight: 600; }
+  .check-row { display: flex; gap: 16px; align-items: center; font-size: 13px; margin-top: 12px; font-weight: 600; flex-wrap: wrap; }
   .check-row label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
   .check-row input { width: 16px; height: 16px; accent-color: var(--accent); }
 
@@ -184,7 +186,6 @@
   .stat-v { font-size: 21px; font-weight: 900; margin-top: 3px; font-variant-numeric: tabular-nums; }
   .stat-unit { font-size: 11px; color: var(--muted); font-weight: 700; }
 
-  /* Player FH/BH & Speed Breakdown Table */
   .table-wrap { overflow-x: auto; }
   .stats-table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
   .stats-table th {
@@ -224,9 +225,7 @@
   .speed-legend { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 11px; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
   .dot-k { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
 
-  .footer-credit {
-    text-align: center; margin-top: 18px; font-size: 12px; color: var(--muted); line-height: 1.6;
-  }
+  .footer-credit { text-align: center; margin-top: 18px; font-size: 12px; color: var(--muted); line-height: 1.6; }
   .footer-credit strong { color: var(--text); }
 
   @media (max-width: 520px) {
@@ -243,7 +242,8 @@
       <span class="credit-pill">Developed by Hawber Ata</span>
     </div>
     <div class="badges">
-      <span class="badge warn" id="onnxBadge">ONNX: Not Loaded</span>
+      <span class="badge warn" id="onnxBadge">Ball AI: Loading...</span>
+      <span class="badge warn" id="batBadge">Bat AI: Loading...</span>
       <span class="badge" id="decodeBadge">Decoder...</span>
       <span class="badge" id="aiBadge">MediaPipe...</span>
       <button class="icon-btn" id="btnTheme" title="Toggle Theme">☀️</button>
@@ -260,22 +260,36 @@
   <!-- STEP 1 -->
   <section id="step1" class="step active">
     <h1>Analyze your rally in 3D.</h1>
-    <p class="sub">Developed by <b>Hawber Ata</b> · Powered by <b>TrackNetV3 WebGPU</b>, <b>Mediabunny</b> exact WebCodecs frame decoding, and <b>MediaPipe Full</b> temporal video pose tracking.</p>
+    <p class="sub">Developed by <b>Hawber Ata</b> · Auto-cached <b>TrackNetV3</b> + <b>RacketPose</b> WebGPU models, <b>Mediabunny</b> exact frame decoding, and <b>MediaPipe Full</b> temporal pose tracking.</p>
 
     <div class="model-box">
-      <div>
-        <div class="model-title" id="modelStatus">Step 1: Load tracknetv3.onnx</div>
-        <div class="model-sub" id="modelSub">Select your 45 MB file from Downloads (auto-loads if hosted on GitHub Pages).</div>
+      <div style="flex:1; min-width:220px;">
+        <div class="model-title" id="ballModelStatus">Ball Model: Downloading &amp; caching from Hugging Face...</div>
+        <div class="model-sub" id="ballModelSub">tracknetv3.onnx (~45 MB) · Cached in browser after first download.</div>
+        <div class="mini-bar" id="ballBarWrap"><div class="mini-bar-fill" id="ballBarFill"></div></div>
       </div>
-      <label class="btn primary" for="onnxInput">🧠 Load Model</label>
+      <label class="btn" for="onnxInput">📂 Local File</label>
       <input type="file" id="onnxInput" accept=".onnx" />
+    </div>
+
+    <div class="model-box">
+      <div style="flex:1; min-width:220px;">
+        <div class="model-title" id="batModelStatus">Bat Model: Downloading &amp; caching from Hugging Face...</div>
+        <div class="model-sub" id="batModelSub">racket_det_fp16.onnx (~50 MB) · Enables bat boxes &amp; accurate FH/BH detection.</div>
+        <div class="mini-bar" id="batBarWrap"><div class="mini-bar-fill" id="batBarFill"></div></div>
+      </div>
+      <div style="display:flex; gap:6px;">
+        <label class="btn" for="batInput">📂 Local File</label>
+        <button id="btnClearCache" title="Clear cached ONNX models">🗑 Clear Cache</button>
+      </div>
+      <input type="file" id="batInput" accept=".onnx" />
     </div>
 
     <label class="dropzone" id="dropzone" for="fileInput">
       <div class="drop-icon">🏓</div>
-      <div class="drop-title">Step 2: Choose a table tennis clip</div>
+      <div class="drop-title">Choose a table tennis clip</div>
       <div class="drop-note">MP4 or MOV filmed from a steady side-on angle with the full table in view works best.</div>
-      <div class="privacy">🔒 100% on-device · Nothing is uploaded</div>
+      <div class="privacy">🔒 100% on-device · Models cached locally</div>
     </label>
     <input type="file" id="fileInput" accept="video/*" />
   </section>
@@ -337,11 +351,12 @@
         </div>
       </div>
       <div class="check-row">
-        <label><input type="checkbox" id="chkPlayers" checked /> Track Players (MediaPipe Full · VIDEO Mode)</label>
+        <label><input type="checkbox" id="chkPlayers" checked /> Track Players (MediaPipe Full)</label>
+        <label><input type="checkbox" id="chkBats" checked /> Track Bats (RacketPose FH/BH)</label>
       </div>
     </div>
 
-    <button class="primary" id="btnTrack" style="width:100%;justify-content:center;padding:13px;font-size:14px;">✨ Track Rally with TrackNetV3 →</button>
+    <button class="primary" id="btnTrack" style="width:100%;justify-content:center;padding:13px;font-size:14px;">✨ Track Rally with AI →</button>
   </section>
 
   <!-- STEP 3 -->
@@ -388,13 +403,13 @@
       <button class="chip on" data-layer="ball">🟡 Ghost Dots</button>
       <button class="chip" data-layer="ribbon">Ribbon Line</button>
       <button class="chip on" data-layer="smooth">✨ Parabola Fit</button>
+      <button class="chip on" data-layer="bats">🏓 Bats</button>
       <button class="chip on" data-layer="players">Players</button>
       <button class="chip on" data-layer="table">Table</button>
       <button class="chip on" data-layer="speeds">Speeds</button>
       <button class="chip" data-layer="closeup">Close-up</button>
     </div>
 
-    <!-- PLAYER FOREHAND / BACKHAND & SPEED TABLE -->
     <div class="panel" style="padding:12px 14px;">
       <div style="font-size:12px; font-weight:800; letter-spacing:0.6px; color:var(--muted); margin-bottom:8px; text-transform:uppercase;">
         Player Shot &amp; Speed Breakdown
@@ -464,7 +479,7 @@
   </section>
 
   <div class="footer-credit">
-    Developed by <strong>Hawber Ata</strong> · Ball model: RacketVision (MIT) · Body: MediaPipe Full (Apache 2.0) · Video: Mediabunny WebCodecs (MPL 2.0)
+    Developed by <strong>Hawber Ata</strong> · Ball &amp; Bat: RacketVision (MIT) · Body: MediaPipe Full (Apache 2.0) · Video: Mediabunny (MPL 2.0)
   </div>
 </div>
 
@@ -475,6 +490,10 @@ import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@m
 
 ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/";
 ort.env.wasm.numThreads = 1;
+
+const HF_BALL_URL = "https://huggingface.co/Hawber/tt-vision-models/resolve/main/tracknetv3.onnx";
+const HF_BAT_URL  = "https://huggingface.co/Hawber/tt-vision-models/resolve/main/racket_det_fp16.onnx";
+const CACHE_NAME  = "tt-vision-models-v1";
 
 const video = document.getElementById('video');
 const calibCanvas = document.getElementById('calibCanvas');
@@ -487,6 +506,7 @@ const replay3d = document.getElementById('replay3d');
 const r3ctx = replay3d.getContext('2d');
 const aiBadge = document.getElementById('aiBadge');
 const onnxBadge = document.getElementById('onnxBadge');
+const batBadge = document.getElementById('batBadge');
 const decodeBadge = document.getElementById('decodeBadge');
 
 const btnTheme = document.getElementById('btnTheme');
@@ -502,14 +522,142 @@ const workCanvas = document.createElement('canvas');
 workCanvas.width = MW; workCanvas.height = MH;
 const wctx = workCanvas.getContext('2d', { willReadFrequently: true });
 
+const BW = 640, BH = 640;
+const batCanvas = document.createElement('canvas');
+batCanvas.width = BW; batCanvas.height = BH;
+const bctx = batCanvas.getContext('2d', { willReadFrequently: true });
+
 let ortSession = null, ortBackend = "WASM";
+let batSession = null, batBackend = "WASM";
 let poseLandmarker = null, poseMode = "VIDEO", poseClockMs = 1000;
 let mediabunny = null;
+
 const POSE_LINKS = [
   [11,12],[11,13],[13,15],[12,14],[14,16],
   [11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]
 ];
 const POSE_JOINTS = [11,12,13,14,15,16,23,24,25,26,27,28];
+
+// Cache-first downloader with live progress bar
+async function fetchWithCache(url, barWrapId, barFillId, statusEl, label) {
+  const barWrap = document.getElementById(barWrapId);
+  const barFill = document.getElementById(barFillId);
+
+  if ('caches' in window) {
+    try {
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(url);
+      if (cached) {
+        statusEl.textContent = `${label}: Loading from local cache...`;
+        return { buffer: await cached.arrayBuffer(), fromCache: true };
+      }
+    } catch {}
+  }
+
+  barWrap.style.display = 'block';
+  statusEl.textContent = `${label}: Downloading from Hugging Face...`;
+  const res = await fetch(url, { mode: 'cors' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+  const total = parseInt(res.headers.get('content-length') || '0', 10);
+  const reader = res.body.getReader();
+  const chunks = [];
+  let received = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    received += value.length;
+    if (total > 0) {
+      const pct = Math.min(100, Math.round((received / total) * 100));
+      barFill.style.width = `${pct}%`;
+      statusEl.textContent = `${label}: Downloading ${pct}% (${(received / 1e6).toFixed(1)} / ${(total / 1e6).toFixed(1)} MB)`;
+    } else {
+      statusEl.textContent = `${label}: Downloaded ${(received / 1e6).toFixed(1)} MB...`;
+    }
+  }
+
+  const blob = new Blob(chunks, { type: 'application/octet-stream' });
+  const buffer = await blob.arrayBuffer();
+  barWrap.style.display = 'none';
+
+  if ('caches' in window) {
+    try {
+      const cache = await caches.open(CACHE_NAME);
+      await cache.put(url, new Response(buffer.slice(0), { headers: { 'Content-Type': 'application/octet-stream' } }));
+    } catch {}
+  }
+  return { buffer, fromCache: false };
+}
+
+async function createSessionFromBytes(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer);
+  try {
+    if (!navigator.gpu) throw new Error("no webgpu");
+    const session = await ort.InferenceSession.create(bytes, { executionProviders: ['webgpu'] });
+    return { session, backend: "WebGPU" };
+  } catch {
+    const session = await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] });
+    return { session, backend: "WASM" };
+  }
+}
+
+async function loadBallModelFromBuffer(buf, sourceLabel) {
+  onnxBadge.textContent = "Ball AI: Init...";
+  const { session, backend } = await createSessionFromBytes(buf);
+  ortSession = session; ortBackend = backend;
+  onnxBadge.textContent = `Ball AI (${backend})`;
+  onnxBadge.className = "badge ready";
+  document.getElementById('ballModelStatus').textContent = `✓ Ball Model Ready (${backend})`;
+  document.getElementById('ballModelSub').textContent = `Loaded from ${sourceLabel} · tracknetv3.onnx`;
+}
+
+async function loadBatModelFromBuffer(buf, sourceLabel) {
+  batBadge.textContent = "Bat AI: Init...";
+  const { session, backend } = await createSessionFromBytes(buf);
+  batSession = session; batBackend = backend;
+  batBadge.textContent = `Bat AI (${backend})`;
+  batBadge.className = "badge ready";
+  document.getElementById('batModelStatus').textContent = `✓ Bat Model Ready (${backend})`;
+  document.getElementById('batModelSub').textContent = `Loaded from ${sourceLabel} · racket_det_fp16.onnx`;
+}
+
+// Auto-download & cache both ONNX models on startup
+(async function autoBootModels() {
+  try {
+    const { buffer, fromCache } = await fetchWithCache(HF_BALL_URL, 'ballBarWrap', 'ballBarFill', document.getElementById('ballModelStatus'), 'Ball Model');
+    await loadBallModelFromBuffer(buffer, fromCache ? 'browser cache' : 'Hugging Face (cached)');
+  } catch (err) {
+    onnxBadge.textContent = "Ball AI: Pick Local";
+    document.getElementById('ballModelStatus').textContent = "Ball Model: Auto-download failed — tap Local File";
+    document.getElementById('ballModelSub').textContent = err.message;
+  }
+
+  try {
+    const { buffer, fromCache } = await fetchWithCache(HF_BAT_URL, 'batBarWrap', 'batBarFill', document.getElementById('batModelStatus'), 'Bat Model');
+    await loadBatModelFromBuffer(buffer, fromCache ? 'browser cache' : 'Hugging Face (cached)');
+  } catch (err) {
+    batBadge.textContent = "Bat AI: Optional";
+    document.getElementById('batModelStatus').textContent = "Bat Model: Auto-download failed — tap Local File";
+    document.getElementById('batModelSub').textContent = err.message;
+  }
+})();
+
+document.getElementById('onnxInput').onchange = async (e) => {
+  const file = e.target.files[0];
+  if (file) await loadBallModelFromBuffer(await file.arrayBuffer(), file.name);
+  e.target.value = '';
+};
+document.getElementById('batInput').onchange = async (e) => {
+  const file = e.target.files[0];
+  if (file) await loadBatModelFromBuffer(await file.arrayBuffer(), file.name);
+  e.target.value = '';
+};
+document.getElementById('btnClearCache').onclick = async () => {
+  if ('caches' in window) await caches.delete(CACHE_NAME);
+  alert("Model cache cleared! Reload the page to re-download fresh models.");
+};
 
 async function initMediabunny() {
   if (typeof VideoDecoder === 'undefined') { decodeBadge.textContent = "Decoder: HTML5"; return; }
@@ -524,48 +672,6 @@ async function initMediabunny() {
 }
 initMediabunny();
 
-async function createOnnxSession(arrayBuffer) {
-  onnxBadge.textContent = "ONNX: Loading...";
-  document.getElementById('modelStatus').textContent = "Initializing TrackNetV3...";
-  const bytes = new Uint8Array(arrayBuffer);
-  let gpuErrMsg = "";
-  try {
-    if (!navigator.gpu) throw new Error("navigator.gpu not available");
-    ortSession = await ort.InferenceSession.create(bytes, { executionProviders: ['webgpu'] });
-    ortBackend = "WebGPU";
-  } catch (err) {
-    gpuErrMsg = err?.message || String(err);
-    ortSession = await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] });
-    ortBackend = "WASM";
-  }
-  onnxBadge.textContent = `TrackNetV3 (${ortBackend})`;
-  onnxBadge.className = "badge ready";
-  document.getElementById('modelStatus').textContent = `✓ tracknetv3.onnx ready (${ortBackend})`;
-  document.getElementById('modelSub').textContent = ortBackend === "WebGPU"
-    ? "GPU acceleration active! Drop or select a video clip below."
-    : `WebGPU unavailable (${gpuErrMsg}) — using CPU (WASM).`;
-}
-
-(async function tryAutoLoadOnnx() {
-  if (location.protocol.startsWith('http')) {
-    try {
-      const res = await fetch('./tracknetv3.onnx');
-      if (res.ok) await createOnnxSession(await res.arrayBuffer());
-    } catch {}
-  }
-})();
-
-document.getElementById('onnxInput').onchange = async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  try { await createOnnxSession(await file.arrayBuffer()); }
-  catch (err) {
-    onnxBadge.textContent = "ONNX Error";
-    document.getElementById('modelStatus').textContent = "Error loading ONNX: " + err.message;
-  }
-  e.target.value = '';
-};
-
 async function initMediaPipe() {
   try {
     const vision = await FilesetResolver.forVisionTasks(
@@ -575,17 +681,14 @@ async function initMediaPipe() {
     const liteUrl = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
     const opts = (url, delegate) => ({
       baseOptions: { modelAssetPath: url, delegate },
-      runningMode: "VIDEO",
-      numPoses: 2,
-      minPoseDetectionConfidence: 0.45,
-      minPosePresenceConfidence: 0.45,
-      minTrackingConfidence: 0.45
+      runningMode: "VIDEO", numPoses: 2,
+      minPoseDetectionConfidence: 0.45, minPosePresenceConfidence: 0.45, minTrackingConfidence: 0.45
     });
     poseLandmarker = await PoseLandmarker.createFromOptions(vision, opts(fullUrl, "GPU"))
       .catch(() => PoseLandmarker.createFromOptions(vision, opts(fullUrl, "CPU")))
       .catch(() => PoseLandmarker.createFromOptions(vision, opts(liteUrl, "CPU")));
     poseMode = "VIDEO";
-    aiBadge.textContent = "MediaPipe Full (VIDEO)";
+    aiBadge.textContent = "MediaPipe Full";
     aiBadge.classList.add("ready");
   } catch { aiBadge.textContent = "MediaPipe Offline"; }
 }
@@ -600,7 +703,7 @@ let dragIdx = -1, H = null, Hinv = null, abortFlag = false;
 let trackFrames = [], bounces = [], shots = [];
 let clipStart = 0, clipEnd = 6;
 
-const layers = { ball: true, ribbon: false, smooth: true, players: true, table: true, speeds: true, closeup: false };
+const layers = { ball: true, ribbon: false, smooth: true, bats: true, players: true, table: true, speeds: true, closeup: false };
 let playRate = 1.0, playLoopId = null;
 let yaw3D = 0.62, pitch3D = 0.44, dist3D = 4.6, drag3D = null;
 
@@ -774,7 +877,7 @@ document.getElementById('btnResetDots').onclick = () => { corners = [{ x: 0.28, 
 document.getElementById('btnOtherClip1').onclick = () => showStep(1);
 document.getElementById('startSec').onchange = async (e) => { await seekTo(parseFloat(e.target.value) || 0); drawCalib(); };
 
-// STEP 3: MEDIABUNNY WEBCODECS + TRACKNET V3 + MEDIAPIPE FULL
+// STEP 3: TRACKNET V3 + RACKET DETECTOR (RTMDET-M) + MEDIAPIPE FULL
 document.getElementById('btnStop').onclick = () => { abortFlag = true; };
 
 function rgbaToCHW(rgba, dst, channelOffset, isBGR) {
@@ -815,6 +918,53 @@ function extractBallFromHeatmap(outData, offset, thresh) {
   }
   if (count < 2 || sumW <= 0) return null;
   return { x: (sumX / sumW) / MW, y: (sumY / sumW) / MH, conf: sumW / count };
+}
+
+// RTMDet-M Bat Detection (640x640 BGR, mean=[103.53,116.28,123.675], std=[57.375,57.12,58.395])
+const batInputBuf = new Float32Array(3 * BW * BH);
+function boxIoU(a, b) {
+  const ix1 = Math.max(a.x1, b.x1), iy1 = Math.max(a.y1, b.y1);
+  const ix2 = Math.min(a.x2, b.x2), iy2 = Math.min(a.y2, b.y2);
+  const inter = Math.max(0, ix2 - ix1) * Math.max(0, iy2 - iy1);
+  const areaA = Math.max(0, a.x2 - a.x1) * Math.max(0, a.y2 - a.y1);
+  const areaB = Math.max(0, b.x2 - b.x1) * Math.max(0, b.y2 - b.y1);
+  return inter / (areaA + areaB - inter + 1e-6);
+}
+
+async function detectBatsOnWorkCanvas() {
+  if (!batSession) return [];
+  bctx.drawImage(workCanvas, 0, 0, BW, BH);
+  const rgba = bctx.getImageData(0, 0, BW, BH).data;
+  const plane = BW * BH;
+  for (let i = 0, p = 0; i < plane; i++, p += 4) {
+    batInputBuf[i]             = (rgba[p + 2] - 103.53) / 57.375;
+    batInputBuf[plane + i]     = (rgba[p + 1] - 116.28) / 57.12;
+    batInputBuf[2 * plane + i] = (rgba[p]     - 123.675) / 58.395;
+  }
+  const tensor = new ort.Tensor('float32', batInputBuf, [1, 3, BH, BW]);
+  const res = await batSession.run({ [batSession.inputNames[0]]: tensor });
+  const data = res[batSession.outputNames[0]].data;
+
+  const cands = [];
+  for (let i = 0; i < data.length; i += 7) {
+    const sc = Math.max(data[i + 4], data[i + 5], data[i + 6]);
+    if (sc < 0.30) continue;
+    const x1 = Math.max(0, Math.min(1, data[i] / BW));
+    const y1 = Math.max(0, Math.min(1, data[i + 1] / BH));
+    const x2 = Math.max(0, Math.min(1, data[i + 2] / BW));
+    const y2 = Math.max(0, Math.min(1, data[i + 3] / BH));
+    if (x2 <= x1 || y2 <= y1) continue;
+    cands.push({ x1, y1, x2, y2, cx: (x1 + x2) / 2, cy: (y1 + y2) / 2, score: sc });
+  }
+  cands.sort((a, b) => b.score - a.score);
+  const kept = [];
+  for (const c of cands) {
+    if (kept.every(k => boxIoU(k, c) < 0.45)) {
+      kept.push(c);
+      if (kept.length >= 2) break;
+    }
+  }
+  return kept;
 }
 
 async function* streamFramesAtTimestamps(timestamps) {
@@ -865,7 +1015,7 @@ function detectPoseOnWorkCanvas(fps) {
 }
 
 document.getElementById('btnTrack').onclick = async () => {
-  if (!ortSession) { alert("Please load tracknetv3.onnx first on Step 1!"); showStep(1); return; }
+  if (!ortSession) { alert("Ball model is still loading. Wait a moment or pick tracknetv3.onnx on Step 1."); showStep(1); return; }
 
   abortFlag = false;
   showStep(3);
@@ -880,6 +1030,7 @@ document.getElementById('btnTrack').onclick = async () => {
   const confThresh = parseFloat(document.getElementById('confThresh').value);
   const isBGR = document.getElementById('colorOrder').value === 'bgr';
   const followPlayers = document.getElementById('chkPlayers').checked;
+  const followBats = document.getElementById('chkBats').checked && !!batSession;
 
   progTxt.textContent = "Pass 1/3: Building median background (WebCodecs)...";
   progBar.style.width = "6%";
@@ -915,7 +1066,7 @@ document.getElementById('btnTrack').onclick = async () => {
   const inputName = ortSession.inputNames[0];
   const outputName = ortSession.outputNames[0];
 
-  let batchTimes = [], batchPoses = [], lastRgba = null, doneFrames = 0, activeDecoder = "HTML5";
+  let batchTimes = [], batchPoses = [], batchBats = [], lastBats = [], lastRgba = null, doneFrames = 0, activeDecoder = "HTML5";
 
   const runBatch = async () => {
     const count = batchTimes.length;
@@ -931,16 +1082,18 @@ document.getElementById('btnTrack').onclick = async () => {
       rawDetections.push({
         t: batchTimes[s],
         ball: extractBallFromHeatmap(outData, s * plane, confThresh),
-        poses: batchPoses[s]
+        poses: batchPoses[s],
+        bats: batchBats[s]
       });
     }
     doneFrames += count;
     progBar.style.width = `${10 + Math.round((doneFrames / totalFrames) * 84)}%`;
-    progTxt.textContent = `Pass 2/3: ${activeDecoder} + TrackNetV3 (${ortBackend}) — frame ${doneFrames} / ${totalFrames}`;
-    batchTimes = []; batchPoses = [];
+    progTxt.textContent = `Pass 2/3: ${activeDecoder} + Ball & Bat AI (${ortBackend}) — frame ${doneFrames} / ${totalFrames}`;
+    batchTimes = []; batchPoses = []; batchBats = [];
     await new Promise(r => setTimeout(r, 0));
   };
 
+  let frameCounter = 0;
   for await (const { t, mode } of streamFramesAtTimestamps(frameTimestamps)) {
     if (abortFlag) return showStep(2);
     activeDecoder = mode;
@@ -950,6 +1103,15 @@ document.getElementById('btnTrack').onclick = async () => {
     rgbaToCHW(rgba, inputBuffer, 3 + slot * 3, isBGR);
     batchTimes.push(t);
     batchPoses.push(followPlayers ? detectPoseOnWorkCanvas(fps) : []);
+
+    // Run Bat Detector every 2 frames to keep WebGPU fast
+    if (followBats) {
+      if (frameCounter % 2 === 0) lastBats = await detectBatsOnWorkCanvas();
+      batchBats.push(lastBats);
+    } else {
+      batchBats.push([]);
+    }
+    frameCounter++;
 
     if (batchTimes.length === SEQ) await runBatch();
   }
@@ -1008,32 +1170,44 @@ function fitRobustQuadratic(ts, ys) {
 
 function evalQuad(c, t) { return c[0] + c[1] * t + c[2] * t * t; }
 
-// Classify Forehand (FH) vs Backhand (BH) using MediaPipe posture at hit time + table-side fallback
+// Bat-assisted Forehand (FH) vs Backhand (BH) classification
 function classifyStroke(frameIdx, hitterSide) {
-  // Look 3-6 frames before net crossing (approximate contact window)
-  const hitIdx = Math.max(0, frameIdx - 4);
-  const f = trackFrames[hitIdx];
-  const ball = f?.ball || trackFrames[frameIdx]?.ball;
+  // Search 2..8 frames before net crossing for closest bat-to-ball contact frame
+  let bestIdx = Math.max(0, frameIdx - 4);
+  let bestDist = Infinity;
+  let contactBat = null;
 
-  if (f && f.poses && f.poses.length > 0 && ball) {
+  for (let k = Math.max(0, frameIdx - 8); k <= Math.max(0, frameIdx - 1); k++) {
+    const f = trackFrames[k];
+    if (!f?.ball || !f.bats?.length) continue;
+    for (const bat of f.bats) {
+      const onHitterSide = hitterSide === 'P1' ? bat.cx < 0.55 : bat.cx > 0.45;
+      if (!onHitterSide) continue;
+      const d = Math.hypot(bat.cx - f.ball.sx, bat.cy - f.ball.sy);
+      if (d < bestDist) { bestDist = d; bestIdx = k; contactBat = bat; }
+    }
+  }
+
+  const f = trackFrames[bestIdx];
+  const ball = f?.ball || trackFrames[frameIdx]?.ball;
+  const px = contactBat ? contactBat.cx : ball?.sx;
+  const py = contactBat ? contactBat.cy : ball?.sy;
+
+  if (f && f.poses?.length > 0 && px !== undefined) {
     const sorted = [...f.poses].sort((a, b) => (a[0]?.x || 0) - (b[0]?.x || 0));
     const lm = hitterSide === 'P1' ? sorted[0] : sorted[sorted.length - 1];
     if (lm && lm[11] && lm[12] && lm[15] && lm[16]) {
       const torsoY = (lm[11].y + lm[12].y) / 2;
-      // Pick whichever wrist is closer to the ball at impact
-      const dL = Math.hypot(lm[15].x - ball.sx, lm[15].y - ball.sy);
-      const dR = Math.hypot(lm[16].x - ball.sx, lm[16].y - ball.sy);
+      const dL = Math.hypot(lm[15].x - px, lm[15].y - py);
+      const dR = Math.hypot(lm[16].x - px, lm[16].y - py);
       const isRightHand = dR <= dL;
-      const wrist = isRightHand ? lm[16] : lm[15];
-      // Side-on view: open-side swing extends below/away from shoulder line; cross-body is BH
       if (hitterSide === 'P1') {
-        return isRightHand ? (wrist.y >= torsoY - 0.02 ? 'FH' : 'BH') : (wrist.y <= torsoY + 0.02 ? 'FH' : 'BH');
+        return isRightHand ? (py >= torsoY - 0.015 ? 'FH' : 'BH') : (py <= torsoY + 0.015 ? 'FH' : 'BH');
       } else {
-        return isRightHand ? (wrist.y <= torsoY + 0.02 ? 'FH' : 'BH') : (wrist.y >= torsoY - 0.02 ? 'FH' : 'BH');
+        return isRightHand ? (py <= torsoY + 0.015 ? 'FH' : 'BH') : (py >= torsoY - 0.015 ? 'FH' : 'BH');
       }
     }
   }
-  // Table-width fallback (v coordinate across 0..1)
   if (ball) {
     return hitterSide === 'P1' ? (ball.v >= 0.48 ? 'FH' : 'BH') : (ball.v <= 0.52 ? 'FH' : 'BH');
   }
@@ -1045,7 +1219,8 @@ function solvePhysics(raw, fps) {
   trackFrames = raw.map(r => ({
     t: r.t,
     ball: r.ball ? { x: r.ball.x, y: r.ball.y, sx: r.ball.x, sy: r.ball.y, interp: false, speed: 0, segId: -1 } : null,
-    poses: r.poses
+    poses: r.poses,
+    bats: r.bats || []
   }));
 
   const tableTopY = Math.min(...corners.map(c => c.y));
@@ -1234,7 +1409,6 @@ function solvePhysics(raw, fps) {
   document.getElementById('stPeak').innerHTML = `${Math.round(peakSpd)} <span class="stat-unit">km/h</span>`;
   document.getElementById('stBounces').textContent = bounces.length;
 
-  // Populate Player FH / BH & Speed Table
   ['P1', 'P2'].forEach((id) => {
     const pre = id.toLowerCase();
     const ps = pStats[id];
@@ -1275,7 +1449,6 @@ function speedCol(kmh) {
 
 function ballXY(b) { return layers.smooth ? { x: b.sx, y: b.sy } : { x: b.x, y: b.y }; }
 
-// Discrete Fading Yellow Ghost Dots (AlchemistAI breadcrumb style)
 function drawGhostDotsTrail(ctx, idx, W, Hh) {
   const trailLen = 16;
   const start = Math.max(0, idx - trailLen);
@@ -1284,7 +1457,7 @@ function drawGhostDotsTrail(ctx, idx, W, Hh) {
     const b = trackFrames[k].ball;
     if (!b) continue;
     const p = ballXY(b);
-    const frac = (k - start + 1) / trailLen; // 0 -> 1 toward current frame
+    const frac = (k - start + 1) / trailLen;
     const r = 2.0 + frac * 3.0;
     ctx.globalAlpha = Math.pow(frac, 1.35) * 0.88;
     ctx.fillStyle = '#fde047';
@@ -1295,7 +1468,6 @@ function drawGhostDotsTrail(ctx, idx, W, Hh) {
   ctx.restore();
 }
 
-// Optional Ribbon Trail (off by default, toggleable via chip)
 function drawFlowingRibbon(ctx, idx, W, Hh) {
   const trailLen = 18, start = Math.max(0, idx - trailLen);
   const pts = [];
@@ -1399,6 +1571,18 @@ function renderPlayback() {
             pctx.strokeStyle = col; pctx.lineWidth = 1.5; pctx.stroke();
           }
         });
+        pctx.restore();
+      });
+    }
+
+    // Draw Detected Bat Bounding Boxes
+    if (layers.bats && frame && frame.bats && frame.bats.length > 0) {
+      frame.bats.forEach(bat => {
+        const col = bat.cx < 0.5 ? '#38bdf8' : '#fb923c';
+        pctx.save();
+        pctx.strokeStyle = col;
+        pctx.lineWidth = 2.2;
+        pctx.strokeRect(bat.x1 * W, bat.y1 * Hh, (bat.x2 - bat.x1) * W, (bat.y2 - bat.y1) * Hh);
         pctx.restore();
       });
     }
@@ -1604,7 +1788,6 @@ function draw3DReplay(curT = clipStart) {
     r3ctx.beginPath(); r3ctx.arc(bp.x, bp.y, 2.5, 0, Math.PI * 2); r3ctx.fill();
   });
 
-  // 3D Ghost-dot breadcrumbs + ground shadow
   for (let i = 0; i < trackFrames.length; i++) {
     const b = trackFrames[i].ball;
     if (!b) continue;
