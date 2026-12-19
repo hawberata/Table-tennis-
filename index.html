@@ -74,6 +74,12 @@
   .badge.ready { color: var(--green); border-color: rgba(34, 197, 94, 0.4); background: rgba(34, 197, 94, 0.1); }
   .badge.warn { color: var(--accent); border-color: rgba(250, 204, 21, 0.4); background: rgba(250, 204, 21, 0.1); }
   .icon-btn { width: 30px; height: 30px; padding: 0; border-radius: 99px; justify-content: center; font-size: 13px; background: var(--surface2); }
+  .home-btn {
+    padding: 5px 11px; font-size: 11.5px; border-radius: 99px;
+    background: rgba(250, 204, 21, 0.14); border-color: rgba(250, 204, 21, 0.45); color: var(--accent);
+    display: none;
+  }
+  [data-theme="light"] .home-btn { color: #a16207; }
 
   .stepper { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 18px; }
   .st-item {
@@ -151,6 +157,19 @@
   }
   .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; animation: blink 1s infinite; display: none; }
   @keyframes blink { 50% { opacity: 0.2; } }
+
+  .cam-lens-bar {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    padding: 10px 12px; border-radius: 12px; background: var(--surface);
+    border: 1px solid var(--border); margin-bottom: 10px;
+  }
+  .cam-lens-bar select {
+    flex: 1; min-width: 170px; background: var(--surface2); color: var(--text);
+    border: 1px solid var(--border); padding: 7px 10px; border-radius: 9px;
+    font-size: 12.5px; font-weight: 700; outline: none;
+  }
+  .zoom-wrap { display: none; align-items: center; gap: 8px; flex: 1; min-width: 170px; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .zoom-wrap input[type="range"] { flex: 1; accent-color: var(--accent); }
 
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
   button, label.btn {
@@ -316,6 +335,7 @@
 <div class="wrap">
   <div class="nav">
     <div class="logo">
+      <button class="home-btn" id="btnHomeNav" title="Back to Main Menu">← Main</button>
       <span class="logo-orb"></span>TT VISION PRO · TRACKNET V3
       <span class="credit-pill">Developed by Hawber Ata</span>
     </div>
@@ -375,7 +395,7 @@
         <div class="drop-icon">📷</div>
         <div class="drop-title">Open Live Camera</div>
         <div class="drop-note">Real-time Live AR tracking or Record a rally and analyze instantly.</div>
-        <div class="privacy" style="color:var(--p1); background:rgba(56,189,248,0.12);">⚡ Rear Camera + WebGPU</div>
+        <div class="privacy" style="color:var(--p1); background:rgba(56,189,248,0.12);">⚡ Wide-Angle + WebGPU</div>
       </div>
     </div>
     <input type="file" id="fileInput" accept="video/*" />
@@ -386,11 +406,23 @@
     <div class="row" style="justify-content:space-between; margin-bottom:8px;">
       <h2>📷 Live Camera Studio</h2>
       <div class="row" style="margin:0;">
-        <button id="btnFlipCam">🔄 Flip Camera</button>
-        <button id="btnExitCam">✕ Back</button>
+        <button id="btnFlipCam">🔄 Flip</button>
+        <button id="btnExitCam">← Main</button>
       </div>
     </div>
-    <p class="sub">Mount your phone steadily and drag the 4 yellow corners onto the table. Tap <b>Capture BG → Start Live AR</b> for real-time ball tracking, or <b>Record Rally</b> for full-accuracy 3D replay.</p>
+    <p class="sub">Pick your <b>Ultra-Wide</b> lens below so the whole table fits in frame. Drag the 4 yellow corners onto the table, then run <b>Live AR</b> or <b>Record &amp; Analyze</b>.</p>
+
+    <!-- LENS SELECTOR + WIDE ZOOM BAR -->
+    <div class="cam-lens-bar">
+      <select id="camSelect" title="Select Camera Lens">
+        <option value="">Detecting camera lenses...</option>
+      </select>
+      <div class="zoom-wrap" id="liveZoomWrap">
+        <span>🔍 <span id="liveZoomVal">1.0×</span></span>
+        <input type="range" id="liveZoomSlider" min="0.5" max="2" step="0.1" value="1" />
+        <button id="btnWideZoom" style="padding:4px 9px; font-size:11px;">Wide</button>
+      </div>
+    </div>
 
     <div class="stage" id="liveStage">
       <div class="live-hud-pill">
@@ -432,7 +464,7 @@
     <div class="row">
       <button id="btnFlipNet">⇄ Flip Net Direction</button>
       <button id="btnResetDots">↺ Reset Corners</button>
-      <button id="btnOtherClip1">Change Clip</button>
+      <button id="btnOtherClip1">← Main Menu</button>
     </div>
 
     <div class="panel">
@@ -525,7 +557,7 @@
       <div class="row" style="margin:0;">
         <button id="btnSaveVid">⬇ Save Video</button>
         <button id="btnAdjust">Adjust Table</button>
-        <button id="btnNewClip">New Clip</button>
+        <button id="btnNewClip">← Main</button>
       </div>
     </div>
 
@@ -759,7 +791,6 @@ const POSE_LINKS = [
 ];
 const POSE_JOINTS = [11,12,13,14,15,16,23,24,25,26,27,28];
 
-// Match Broadcast State
 let uiMode = 'classic';
 const matchState = {
   p1Name: 'PLAYER 1', p2Name: 'PLAYER 2',
@@ -855,7 +886,6 @@ document.getElementById('btnResetMatch').onclick = () => {
   matchState.s1 = 0; matchState.s2 = 0; matchState.history = []; matchState.lastWinner = null; syncMatchUI();
 };
 
-// Cache-first model downloader
 async function fetchWithCache(url, barWrapId, barFillId, statusEl, label) {
   const barWrap = document.getElementById(barWrapId);
   const barFill = document.getElementById(barFillId);
@@ -1033,7 +1063,16 @@ function showStep(id) {
     el.classList.toggle('active', i === num);
     el.classList.toggle('done', i < num);
   }
+  const isMain = (id === 1 || id === 'step1');
+  document.getElementById('btnHomeNav').style.display = isMain ? 'none' : 'inline-flex';
 }
+
+document.getElementById('btnHomeNav').onclick = () => {
+  abortFlag = true;
+  stopLiveCamera();
+  video.pause();
+  showStep(1);
+};
 
 function computeHomography(src, dst) {
   const A = [], B = [];
@@ -1076,22 +1115,78 @@ function updateHomography() {
 }
 
 // ==========================================
-// LIVE CAMERA STUDIO (LIVE AR + RECORD & ANALYZE)
+// LIVE CAMERA STUDIO (WIDE-ANGLE LENS + ZOOM + LIVE AR)
 // ==========================================
-let liveStream = null, liveFacing = 'environment', liveAnimId = null;
+let liveStream = null, liveTrack = null, liveFacing = 'environment', liveAnimId = null;
 let liveAiOn = false, liveBusy = false, liveBgRGBA = null;
 let liveRing = [], liveTrail = [], livePoses = [];
 let livePeakSpd = 0, liveBounceCount = 0, liveLastBounceT = 0;
 let liveRec = null, liveRecChunks = [];
 const liveInputBuf = new Float32Array(15 * MW * MH);
 
-async function startLiveCamera() {
+async function populateCameraList(activeDeviceId) {
+  const sel = document.getElementById('camSelect');
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const cams = devices.filter(d => d.kind === 'videoinput');
+    sel.innerHTML = '';
+    cams.forEach((c, idx) => {
+      const opt = document.createElement('option');
+      opt.value = c.deviceId;
+      opt.textContent = c.label || `Camera Lens ${idx + 1}`;
+      if (c.deviceId === activeDeviceId) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  } catch {}
+}
+
+function setupLiveZoom(track) {
+  const wrap = document.getElementById('liveZoomWrap');
+  const slider = document.getElementById('liveZoomSlider');
+  const valEl = document.getElementById('liveZoomVal');
+  const wideBtn = document.getElementById('btnWideZoom');
+  wrap.style.display = 'none';
+
+  try {
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    const settings = track.getSettings ? track.getSettings() : {};
+    if (caps.zoom && typeof caps.zoom.min === 'number' && caps.zoom.max > caps.zoom.min) {
+      slider.min = caps.zoom.min;
+      slider.max = Math.min(caps.zoom.max, 3.0);
+      slider.step = caps.zoom.step || 0.1;
+      const cur = settings.zoom || 1.0;
+      slider.value = cur;
+      valEl.textContent = `${Number(cur).toFixed(1)}×`;
+      wideBtn.textContent = `${Number(caps.zoom.min).toFixed(1)}× Wide`;
+      wrap.style.display = 'flex';
+    }
+  } catch {}
+}
+
+async function applyLiveZoom(z) {
+  if (!liveTrack) return;
+  try {
+    await liveTrack.applyConstraints({ advanced: [{ zoom: z }] });
+    document.getElementById('liveZoomSlider').value = z;
+    document.getElementById('liveZoomVal').textContent = `${Number(z).toFixed(1)}×`;
+  } catch {}
+}
+
+document.getElementById('liveZoomSlider').oninput = (e) => applyLiveZoom(parseFloat(e.target.value));
+document.getElementById('btnWideZoom').onclick = () => {
+  const minZ = parseFloat(document.getElementById('liveZoomSlider').min);
+  if (!isNaN(minZ)) applyLiveZoom(minZ);
+};
+
+async function startLiveCamera(deviceId = null) {
   stopLiveCamera();
   try {
-    liveStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: liveFacing }, width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: false
-    });
+    const videoConstraints = deviceId
+      ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+      : { facingMode: { ideal: liveFacing }, width: { ideal: 1280 }, height: { ideal: 720 } };
+
+    liveStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+    liveTrack = liveStream.getVideoTracks()[0];
     liveVideo.srcObject = liveStream;
     await liveVideo.play();
     liveCanvas.width = liveVideo.videoWidth || 1280;
@@ -1099,7 +1194,12 @@ async function startLiveCamera() {
     document.getElementById('liveStage').style.aspectRatio = `${liveCanvas.width}/${liveCanvas.height}`;
     updateHomography();
     showStep('stepCam');
-    document.getElementById('liveHudTxt').textContent = 'Camera Active · Drag corners onto table';
+
+    const activeId = liveTrack?.getSettings?.().deviceId || deviceId;
+    await populateCameraList(activeId);
+    setupLiveZoom(liveTrack);
+
+    document.getElementById('liveHudTxt').textContent = 'Camera Active · Pick Wide lens if needed';
     if (!liveAnimId) liveAnimId = requestAnimationFrame(renderLiveLoop);
   } catch (err) {
     alert("Camera error: " + err.message + "\nMake sure camera permission is allowed in Chrome.");
@@ -1111,14 +1211,15 @@ function stopLiveCamera() {
   document.getElementById('btnToggleLiveAI').textContent = '2. ⚡ Start Live AR';
   if (liveRec && liveRec.state !== 'inactive') liveRec.stop();
   if (liveAnimId) { cancelAnimationFrame(liveAnimId); liveAnimId = null; }
-  if (liveStream) { liveStream.getTracks().forEach(t => t.stop()); liveStream = null; }
+  if (liveStream) { liveStream.getTracks().forEach(t => t.stop()); liveStream = null; liveTrack = null; }
   liveVideo.srcObject = null;
 }
 
 document.getElementById('btnOpenLiveCam').onclick = () => startLiveCamera();
+document.getElementById('camSelect').onchange = (e) => { if (e.target.value) startLiveCamera(e.target.value); };
 document.getElementById('btnFlipCam').onclick = () => {
   liveFacing = liveFacing === 'environment' ? 'user' : 'environment';
-  startLiveCamera();
+  startLiveCamera(null);
 };
 document.getElementById('btnExitCam').onclick = () => { stopLiveCamera(); showStep(1); };
 
@@ -1140,7 +1241,6 @@ document.getElementById('btnResetLiveStats').onclick = () => {
 document.getElementById('btnToggleLiveAI').onclick = () => {
   if (!ortSession) { alert("Ball model is still loading!"); return; }
   if (!liveBgRGBA) {
-    // Auto-capture current frame as background if user forgot
     wctx.drawImage(liveVideo, 0, 0, MW, MH);
     liveBgRGBA = new Uint8ClampedArray(wctx.getImageData(0, 0, MW, MH).data);
     rgbaToCHW(liveBgRGBA, liveInputBuf, 0, true);
@@ -1224,7 +1324,6 @@ async function runLiveInferenceStep() {
               document.getElementById('livePeak').innerHTML = `${Math.round(livePeakSpd)} <span class="stat-unit">km/h</span>`;
             }
           }
-          // Live bounce check
           if (liveTrail.length >= 3) {
             const p0 = liveTrail[liveTrail.length - 3], p1 = liveTrail[liveTrail.length - 2], p2 = liveTrail[liveTrail.length - 1];
             if (p1.y - p0.y > 0.005 && p2.y - p1.y < -0.003 && nowSec - liveLastBounceT > 0.25) {
@@ -1252,7 +1351,6 @@ function renderLiveLoop() {
     lctx.drawImage(liveVideo, 0, 0, W, Hh);
     updateHomography();
 
-    // Draw table quad + net
     lctx.strokeStyle = 'rgba(250,204,21,0.75)'; lctx.lineWidth = 2;
     lctx.beginPath();
     corners.forEach((c, i) => i === 0 ? lctx.moveTo(c.x * W, c.y * Hh) : lctx.lineTo(c.x * W, c.y * Hh));
@@ -1263,7 +1361,6 @@ function renderLiveLoop() {
     lctx.beginPath(); lctx.moveTo(n1.u * W, n1.v * Hh); lctx.lineTo(n2.u * W, n2.v * Hh); lctx.stroke();
     lctx.setLineDash([]);
 
-    // Corner handles (when not recording)
     if (!liveRec || liveRec.state === 'inactive') {
       corners.forEach(c => {
         lctx.fillStyle = '#facc15';
@@ -1272,7 +1369,6 @@ function renderLiveLoop() {
       });
     }
 
-    // Live Poses
     if (livePoses.length > 0) {
       livePoses.forEach((lm, pi) => {
         lctx.strokeStyle = pi === 0 ? '#38bdf8' : '#fb923c'; lctx.lineWidth = 2.5;
@@ -1284,7 +1380,6 @@ function renderLiveLoop() {
       });
     }
 
-    // Live Ghost Dots
     if (liveAiOn && liveTrail.length > 0) {
       for (let i = 0; i < liveTrail.length; i++) {
         const p = liveTrail[i];
