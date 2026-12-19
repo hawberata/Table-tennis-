@@ -56,7 +56,7 @@
     background: var(--surface); backdrop-filter: blur(14px);
     border: 1px solid var(--border); box-shadow: var(--shadow);
   }
-  .logo { font-weight: 900; letter-spacing: 0.6px; font-size: 14px; display: flex; align-items: center; gap: 9px; }
+  .logo { font-weight: 900; letter-spacing: 0.6px; font-size: 14px; display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
   .logo-orb {
     width: 11px; height: 11px; border-radius: 50%;
     background: linear-gradient(135deg, #fde047, #f59e0b);
@@ -213,7 +213,7 @@
   .dot-k { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
 
   .footer-credit {
-    text-align: center; margin-top: 18px; font-size: 12px; color: var(--muted);
+    text-align: center; margin-top: 18px; font-size: 12px; color: var(--muted); line-height: 1.6;
   }
   .footer-credit strong { color: var(--text); }
 
@@ -232,6 +232,7 @@
     </div>
     <div class="badges">
       <span class="badge warn" id="onnxBadge">ONNX: Not Loaded</span>
+      <span class="badge" id="decodeBadge">Decoder...</span>
       <span class="badge" id="aiBadge">MediaPipe...</span>
       <button class="icon-btn" id="btnTheme" title="Toggle Theme">☀️</button>
     </div>
@@ -247,7 +248,7 @@
   <!-- STEP 1 -->
   <section id="step1" class="step active">
     <h1>Analyze your rally in 3D.</h1>
-    <p class="sub">Developed by <b>Hawber Ata</b> · Runs <b>TrackNetV3</b> on your phone’s GPU via WebGPU with robust parabolic trajectory smoothing, a 3D tournament table replay, and a tactical landing pad.</p>
+    <p class="sub">Developed by <b>Hawber Ata</b> · Powered by <b>TrackNetV3 WebGPU</b>, <b>Mediabunny</b> exact WebCodecs frame decoding, and <b>MediaPipe Full</b> temporal video pose tracking.</p>
 
     <div class="model-box">
       <div>
@@ -324,7 +325,7 @@
         </div>
       </div>
       <div class="check-row">
-        <label><input type="checkbox" id="chkPlayers" checked /> Track Players (MediaPipe Pose)</label>
+        <label><input type="checkbox" id="chkPlayers" checked /> Track Players (MediaPipe Full · VIDEO Mode)</label>
       </div>
     </div>
 
@@ -410,7 +411,9 @@
     </div>
   </section>
 
-  <div class="footer-credit">Developed by <strong>Hawber Ata</strong> · TrackNetV3 WebGPU + MediaPipe</div>
+  <div class="footer-credit">
+    Developed by <strong>Hawber Ata</strong> · Ball model: RacketVision (MIT) · Body: MediaPipe Full (Apache 2.0) · Video: Mediabunny WebCodecs (MPL 2.0)
+  </div>
 </div>
 
 <video id="video" playsinline muted crossorigin="anonymous"></video>
@@ -432,6 +435,7 @@ const replay3d = document.getElementById('replay3d');
 const r3ctx = replay3d.getContext('2d');
 const aiBadge = document.getElementById('aiBadge');
 const onnxBadge = document.getElementById('onnxBadge');
+const decodeBadge = document.getElementById('decodeBadge');
 
 const btnTheme = document.getElementById('btnTheme');
 btnTheme.onclick = () => {
@@ -446,12 +450,38 @@ const workCanvas = document.createElement('canvas');
 workCanvas.width = MW; workCanvas.height = MH;
 const wctx = workCanvas.getContext('2d', { willReadFrequently: true });
 
-let ortSession = null, ortBackend = "WASM", poseLandmarker = null;
+let ortSession = null, ortBackend = "WASM";
+let poseLandmarker = null, poseMode = "VIDEO", poseClockMs = 1000;
+let mediabunny = null;
 const POSE_LINKS = [
   [11,12],[11,13],[13,15],[12,14],[14,16],
   [11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]
 ];
+const POSE_JOINTS = [11,12,13,14,15,16,23,24,25,26,27,28];
 
+// 1. Load Mediabunny (WebCodecs) for exact frame decoding
+async function initMediabunny() {
+  if (typeof VideoDecoder === 'undefined') {
+    decodeBadge.textContent = "Decoder: HTML5";
+    return;
+  }
+  try {
+    const mb = await import("https://cdn.jsdelivr.net/npm/mediabunny/+esm");
+    if (mb && mb.Input && mb.BlobSource && mb.CanvasSink && mb.ALL_FORMATS) {
+      mediabunny = mb;
+      decodeBadge.textContent = "Mediabunny WebCodecs";
+      decodeBadge.classList.add("ready");
+    } else {
+      decodeBadge.textContent = "Decoder: HTML5";
+    }
+  } catch (err) {
+    console.warn("Mediabunny load fallback:", err);
+    decodeBadge.textContent = "Decoder: HTML5";
+  }
+}
+initMediabunny();
+
+// 2. Load TrackNetV3 ONNX
 async function createOnnxSession(arrayBuffer) {
   onnxBadge.textContent = "ONNX: Loading...";
   document.getElementById('modelStatus').textContent = "Initializing TrackNetV3...";
@@ -494,27 +524,35 @@ document.getElementById('onnxInput').onchange = async (e) => {
   e.target.value = '';
 };
 
+// 3. Load MediaPipe Full in VIDEO mode (temporal tracking across frames)
 async function initMediaPipe() {
   try {
     const vision = await FilesetResolver.forVisionTasks(
       "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
     );
-    const modelUrl = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
-    poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
-      baseOptions: { modelAssetPath: modelUrl, delegate: "GPU" },
-      runningMode: "IMAGE", numPoses: 2,
-      minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4
-    }).catch(() => PoseLandmarker.createFromOptions(vision, {
-      baseOptions: { modelAssetPath: modelUrl, delegate: "CPU" },
-      runningMode: "IMAGE", numPoses: 2
-    }));
-    aiBadge.textContent = "MediaPipe Ready";
+    const fullUrl = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";
+    const liteUrl = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+    const opts = (url, delegate) => ({
+      baseOptions: { modelAssetPath: url, delegate },
+      runningMode: "VIDEO",
+      numPoses: 2,
+      minPoseDetectionConfidence: 0.45,
+      minPosePresenceConfidence: 0.45,
+      minTrackingConfidence: 0.45
+    });
+    poseLandmarker = await PoseLandmarker.createFromOptions(vision, opts(fullUrl, "GPU"))
+      .catch(() => PoseLandmarker.createFromOptions(vision, opts(fullUrl, "CPU")))
+      .catch(() => PoseLandmarker.createFromOptions(vision, opts(liteUrl, "CPU")));
+    poseMode = "VIDEO";
+    aiBadge.textContent = "MediaPipe Full (VIDEO)";
     aiBadge.classList.add("ready");
-  } catch { aiBadge.textContent = "MediaPipe Offline"; }
+  } catch {
+    aiBadge.textContent = "MediaPipe Offline";
+  }
 }
 initMediaPipe();
 
-let videoUrl = null;
+let currentVideoFile = null, videoUrl = null;
 let corners = [
   { x: 0.28, y: 0.48 }, { x: 0.72, y: 0.48 },
   { x: 0.78, y: 0.68 }, { x: 0.22, y: 0.68 }
@@ -590,6 +628,7 @@ function seekTo(t) {
 
 function loadClip(file) {
   if (!file) return;
+  currentVideoFile = file;
   if (videoUrl) URL.revokeObjectURL(videoUrl);
   videoUrl = URL.createObjectURL(file);
   video.src = videoUrl;
@@ -696,7 +735,7 @@ document.getElementById('btnResetDots').onclick = () => { corners = [{ x: 0.28, 
 document.getElementById('btnOtherClip1').onclick = () => showStep(1);
 document.getElementById('startSec').onchange = async (e) => { await seekTo(parseFloat(e.target.value) || 0); drawCalib(); };
 
-// STEP 3: TRACKNET V3 ONNX PIPELINE
+// STEP 3: MEDIABUNNY WEBCODECS + TRACKNET V3 + MEDIAPIPE FULL (VIDEO MODE)
 document.getElementById('btnStop').onclick = () => { abortFlag = true; };
 
 function rgbaToCHW(rgba, dst, channelOffset, isBGR) {
@@ -739,6 +778,61 @@ function extractBallFromHeatmap(outData, offset, thresh) {
   return { x: (sumX / sumW) / MW, y: (sumY / sumW) / MH, conf: sumW / count };
 }
 
+// Helper: Stream frames at exact timestamps via Mediabunny WebCodecs (with HTML5 <video> fallback)
+async function* streamFramesAtTimestamps(timestamps) {
+  if (mediabunny && currentVideoFile) {
+    let mbInput = null;
+    try {
+      const { Input, BlobSource, CanvasSink, ALL_FORMATS } = mediabunny;
+      mbInput = new Input({ source: new BlobSource(currentVideoFile), formats: ALL_FORMATS });
+      const videoTrack = await mbInput.getPrimaryVideoTrack();
+      if (videoTrack && (await videoTrack.canDecode())) {
+        const sink = new CanvasSink(videoTrack, { width: MW, height: MH });
+        let idx = 0;
+        for await (const wrapped of sink.canvasesAtTimestamps(timestamps)) {
+          if (abortFlag) break;
+          const t = timestamps[idx++];
+          if (wrapped && wrapped.canvas) {
+            wctx.drawImage(wrapped.canvas, 0, 0, MW, MH);
+            yield { t, mode: "Mediabunny" };
+          } else {
+            await seekTo(t);
+            wctx.drawImage(video, 0, 0, MW, MH);
+            yield { t, mode: "Mediabunny" };
+          }
+        }
+        mbInput.dispose?.();
+        return;
+      }
+      mbInput.dispose?.();
+    } catch (err) {
+      console.warn("Mediabunny decode fallback to HTML5 video:", err);
+      mbInput?.dispose?.();
+    }
+  }
+
+  // Fallback: HTML5 <video> seeking
+  for (const t of timestamps) {
+    if (abortFlag) break;
+    await seekTo(t);
+    wctx.drawImage(video, 0, 0, MW, MH);
+    yield { t, mode: "HTML5" };
+  }
+}
+
+function detectPoseOnWorkCanvas(fps) {
+  if (!poseLandmarker) return [];
+  try {
+    poseClockMs += Math.max(1, Math.round(1000 / fps));
+    const res = poseMode === "VIDEO"
+      ? poseLandmarker.detectForVideo(workCanvas, poseClockMs)
+      : poseLandmarker.detect(workCanvas);
+    return res.landmarks || [];
+  } catch {
+    return [];
+  }
+}
+
 document.getElementById('btnTrack').onclick = async () => {
   if (!ortSession) { alert("Please load tracknetv3.onnx first on Step 1!"); showStep(1); return; }
 
@@ -756,28 +850,36 @@ document.getElementById('btnTrack').onclick = async () => {
   const isBGR = document.getElementById('colorOrder').value === 'bgr';
   const followPlayers = document.getElementById('chkPlayers').checked;
 
-  progTxt.textContent = "Pass 1/3: Building median background...";
+  // PASS 1: Median Background (9 evenly spaced frames via Mediabunny WebCodecs)
+  progTxt.textContent = "Pass 1/3: Building median background (WebCodecs)...";
   progBar.style.width = "6%";
   const N_MED = 9, plane = MW * MH;
+  const medTs = Array.from({ length: N_MED }, (_, i) => clipStart + (clipEnd - clipStart) * (i / (N_MED - 1)));
   const bgSamples = [];
-  for (let i = 0; i < N_MED; i++) {
+  for await (const _f of streamFramesAtTimestamps(medTs)) {
     if (abortFlag) return showStep(2);
-    await seekTo(clipStart + (clipEnd - clipStart) * (i / (N_MED - 1)));
-    wctx.drawImage(video, 0, 0, MW, MH);
     bgSamples.push(new Uint8ClampedArray(wctx.getImageData(0, 0, MW, MH).data));
   }
+  if (bgSamples.length === 0) return showStep(2);
+
   const medianRGBA = new Uint8ClampedArray(plane * 4);
-  const tmp = new Uint8Array(N_MED);
+  const tmp = new Uint8Array(bgSamples.length);
+  const midIdx = Math.floor(bgSamples.length / 2);
   for (let p = 0; p < plane * 4; p += 4) {
     for (let c = 0; c < 3; c++) {
-      for (let i = 0; i < N_MED; i++) tmp[i] = bgSamples[i][p + c];
+      for (let i = 0; i < bgSamples.length; i++) tmp[i] = bgSamples[i][p + c];
       tmp.sort();
-      medianRGBA[p + c] = tmp[4];
+      medianRGBA[p + c] = tmp[midIdx];
     }
     medianRGBA[p + 3] = 255;
   }
 
+  // PASS 2: Stream exact frames via Mediabunny -> MediaPipe Full (VIDEO) + TrackNetV3 (4-frame batches)
   const totalFrames = Math.max(SEQ, Math.floor((clipEnd - clipStart) * fps));
+  const frameTimestamps = Array.from({ length: totalFrames }, (_, i) => clipStart + i / fps);
+  // Jump poseClockMs forward by 5s so MediaPipe VIDEO mode resets temporal state cleanly for a new clip
+  poseClockMs += 5000;
+
   const rawDetections = [];
   const inputBuffer = new Float32Array(15 * plane);
   rgbaToCHW(medianRGBA, inputBuffer, 0, isBGR);
@@ -785,45 +887,53 @@ document.getElementById('btnTrack').onclick = async () => {
   const inputName = ortSession.inputNames[0];
   const outputName = ortSession.outputNames[0];
 
-  for (let base = 0; base < totalFrames; base += SEQ) {
-    if (abortFlag) return showStep(2);
-    const batchTimes = [], batchPoses = [];
+  let batchTimes = [], batchPoses = [], lastRgba = null, doneFrames = 0, activeDecoder = "HTML5";
 
-    for (let s = 0; s < SEQ; s++) {
-      const fIdx = Math.min(totalFrames - 1, base + s);
-      const t = clipStart + fIdx / fps;
-      batchTimes.push(t);
-      await seekTo(t);
-      wctx.drawImage(video, 0, 0, MW, MH);
-      rgbaToCHW(wctx.getImageData(0, 0, MW, MH).data, inputBuffer, 3 + s * 3, isBGR);
-
-      if (followPlayers && poseLandmarker) {
-        if (s === 0) {
-          try { batchPoses.push(poseLandmarker.detect(workCanvas).landmarks || []); }
-          catch { batchPoses.push([]); }
-        } else { batchPoses.push(batchPoses[0]); }
-      } else { batchPoses.push([]); }
+  const runBatch = async () => {
+    const count = batchTimes.length;
+    if (count === 0) return;
+    // Pad partial final batch by repeating last frame
+    for (let s = count; s < SEQ; s++) {
+      if (lastRgba) rgbaToCHW(lastRgba, inputBuffer, 3 + s * 3, isBGR);
     }
-
     const tensor = new ort.Tensor('float32', inputBuffer, [1, 15, MH, MW]);
     const results = await ortSession.run({ [inputName]: tensor });
     const outData = results[outputName].data;
 
-    for (let s = 0; s < SEQ; s++) {
-      if (base + s >= totalFrames) break;
+    for (let s = 0; s < count; s++) {
       rawDetections.push({
         t: batchTimes[s],
         ball: extractBallFromHeatmap(outData, s * plane, confThresh),
         poses: batchPoses[s]
       });
     }
-
-    const doneFrames = Math.min(totalFrames, base + SEQ);
+    doneFrames += count;
     progBar.style.width = `${10 + Math.round((doneFrames / totalFrames) * 84)}%`;
-    progTxt.textContent = `Pass 2/3: TrackNetV3 (${ortBackend}) — frame ${doneFrames} / ${totalFrames}`;
+    progTxt.textContent = `Pass 2/3: ${activeDecoder} + TrackNetV3 (${ortBackend}) — frame ${doneFrames} / ${totalFrames}`;
+    batchTimes = [];
+    batchPoses = [];
     await new Promise(r => setTimeout(r, 0));
-  }
+  };
 
+  for await (const { t, mode } of streamFramesAtTimestamps(frameTimestamps)) {
+    if (abortFlag) return showStep(2);
+    activeDecoder = mode;
+    const rgba = wctx.getImageData(0, 0, MW, MH).data;
+    lastRgba = rgba;
+    const slot = batchTimes.length;
+    rgbaToCHW(rgba, inputBuffer, 3 + slot * 3, isBGR);
+    batchTimes.push(t);
+    // Run MediaPipe Full VIDEO mode on EVERY frame for rock-solid posture tracking
+    batchPoses.push(followPlayers ? detectPoseOnWorkCanvas(fps) : []);
+
+    if (batchTimes.length === SEQ) {
+      await runBatch();
+    }
+  }
+  if (abortFlag) return showStep(2);
+  if (batchTimes.length > 0) await runBatch();
+
+  // PASS 3: Robust Parabolic Fitting + 3D Reconstruction
   progTxt.textContent = "Pass 3/3: Robust parabolic fitting & 3D reconstruction...";
   progBar.style.width = "96%";
   await new Promise(r => setTimeout(r, 20));
@@ -1190,12 +1300,24 @@ function renderPlayback() {
     if (layers.players && frame && frame.poses.length > 0) {
       const sorted = [...frame.poses].sort((a, b) => (a[0]?.x || 0) - (b[0]?.x || 0));
       sorted.forEach((lm, pi) => {
-        pctx.strokeStyle = pi === 0 ? '#38bdf8' : '#fb923c'; pctx.lineWidth = 2.5;
+        const col = pi === 0 ? '#38bdf8' : '#fb923c';
+        pctx.save();
+        pctx.strokeStyle = col;
+        pctx.lineWidth = 2.8;
+        pctx.lineCap = 'round';
         POSE_LINKS.forEach(([a, b]) => {
-          if (lm[a]?.visibility > 0.4 && lm[b]?.visibility > 0.4) {
+          if (lm[a]?.visibility > 0.45 && lm[b]?.visibility > 0.45) {
             pctx.beginPath(); pctx.moveTo(lm[a].x * W, lm[a].y * Hh); pctx.lineTo(lm[b].x * W, lm[b].y * Hh); pctx.stroke();
           }
         });
+        pctx.fillStyle = '#fff';
+        POSE_JOINTS.forEach(j => {
+          if (lm[j]?.visibility > 0.45) {
+            pctx.beginPath(); pctx.arc(lm[j].x * W, lm[j].y * Hh, 3.2, 0, Math.PI * 2); pctx.fill();
+            pctx.strokeStyle = col; pctx.lineWidth = 1.5; pctx.stroke();
+          }
+        });
+        pctx.restore();
       });
     }
 
@@ -1303,24 +1425,20 @@ function drawLandingSpots(curT = clipEnd) {
   });
 }
 
-// ORBIT-CAMERA 3D PROJECTION (fixes corner-view rectangular distortion)
+// ORBIT-CAMERA 3D PROJECTION
 function proj3D(x, y, z) {
-  // World: x = table length (-1.37..1.37), y = table width (-0.76..0.76), z = height up
   const cosY = Math.cos(yaw3D), sinY = Math.sin(yaw3D);
   const cosP = Math.cos(pitch3D), sinP = Math.sin(pitch3D);
 
-  // Camera position looking at origin (0, 0, 0.12)
   const camX = dist3D * cosP * cosY;
   const camY = dist3D * cosP * sinY;
   const camZ = dist3D * sinP;
 
-  // Orthonormal camera basis (forward, right, up)
   let fx = -camX, fy = -camY, fz = 0.12 - camZ;
   const fl = Math.hypot(fx, fy, fz) || 1;
   fx /= fl; fy /= fl; fz /= fl;
 
-  // World up = (0, 0, 1)
-  let rx = fy * 1 - fz * 0, ry = fz * 0 - fx * 1, rz = fx * 0 - fy * 0;
+  let rx = fy, ry = -fx, rz = 0;
   const rl = Math.hypot(rx, ry, rz) || 1;
   rx /= rl; ry /= rl; rz /= rl;
 
