@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>TT Vision Pro — TrackNetV3 WebGPU</title>
+<title>TT Vision Pro — TrackNetV3 WebGPU · Hawber Ata</title>
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.webgpu.min.js"></script>
 <style>
   :root {
@@ -61,6 +61,10 @@
     width: 11px; height: 11px; border-radius: 50%;
     background: linear-gradient(135deg, #fde047, #f59e0b);
     box-shadow: 0 0 12px var(--accent-glow);
+  }
+  .credit-pill {
+    font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 99px;
+    background: var(--surface2); border: 1px solid var(--border); color: var(--muted);
   }
   .badges { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .badge {
@@ -208,6 +212,11 @@
   .speed-legend { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 11px; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
   .dot-k { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
 
+  .footer-credit {
+    text-align: center; margin-top: 18px; font-size: 12px; color: var(--muted);
+  }
+  .footer-credit strong { color: var(--text); }
+
   @media (max-width: 520px) {
     .grid-4 { grid-template-columns: repeat(2, 1fr); }
     .st-label { display: none; }
@@ -217,7 +226,10 @@
 <body>
 <div class="wrap">
   <div class="nav">
-    <div class="logo"><span class="logo-orb"></span>TT VISION PRO · TRACKNET V3</div>
+    <div class="logo">
+      <span class="logo-orb"></span>TT VISION PRO · TRACKNET V3
+      <span class="credit-pill">Developed by Hawber Ata</span>
+    </div>
     <div class="badges">
       <span class="badge warn" id="onnxBadge">ONNX: Not Loaded</span>
       <span class="badge" id="aiBadge">MediaPipe...</span>
@@ -235,7 +247,7 @@
   <!-- STEP 1 -->
   <section id="step1" class="step active">
     <h1>Analyze your rally in 3D.</h1>
-    <p class="sub">Runs <b>TrackNetV3</b> on your phone’s GPU via WebGPU with robust parabolic trajectory smoothing, a 3D tournament table replay, and a tactical landing pad.</p>
+    <p class="sub">Developed by <b>Hawber Ata</b> · Runs <b>TrackNetV3</b> on your phone’s GPU via WebGPU with robust parabolic trajectory smoothing, a 3D tournament table replay, and a tactical landing pad.</p>
 
     <div class="model-box">
       <div>
@@ -397,6 +409,8 @@
       </div>
     </div>
   </section>
+
+  <div class="footer-credit">Developed by <strong>Hawber Ata</strong> · TrackNetV3 WebGPU + MediaPipe</div>
 </div>
 
 <video id="video" playsinline muted crossorigin="anonymous"></video>
@@ -511,7 +525,7 @@ let clipStart = 0, clipEnd = 6;
 
 const layers = { ball: true, smooth: true, players: true, table: true, speeds: true, closeup: false };
 let playRate = 1.0, playLoopId = null;
-let yaw3D = 0.62, pitch3D = 0.42, drag3D = null;
+let yaw3D = 0.62, pitch3D = 0.44, dist3D = 4.6, drag3D = null;
 
 function showStep(n) {
   document.querySelectorAll('.step').forEach((s, i) => s.classList.toggle('active', i === n - 1));
@@ -820,7 +834,6 @@ document.getElementById('btnTrack').onclick = async () => {
   showStep(4);
 };
 
-// Weighted least-squares quadratic fit: y(t) = c0 + c1*t + c2*t^2
 function fitQuadraticWeighted(ts, ys, ws) {
   const n = ts.length;
   if (n < 3) return null;
@@ -851,11 +864,9 @@ function fitQuadraticWeighted(ts, ys, ws) {
   return c;
 }
 
-// 2-Pass Robust Quadratic Fit (rejects juggling/jitter outliers!)
 function fitRobustQuadratic(ts, ys) {
   let c = fitQuadraticWeighted(ts, ys, null);
   if (!c || ts.length < 5) return c;
-  // Compute residuals and downweight outliers (Huber-like IRLS)
   const res = ts.map((t, i) => Math.abs(ys[i] - (c[0] + c[1] * t + c[2] * t * t)));
   const sorted = [...res].sort((a, b) => a - b);
   const med = Math.max(0.004, sorted[Math.floor(sorted.length / 2)]);
@@ -877,7 +888,6 @@ function solvePhysics(raw, fps) {
   const tableBotY = Math.max(...corners.map(c => c.y));
   const tableH = Math.max(0.05, tableBotY - tableTopY);
 
-  // 1. Out-of-bounds filter
   for (let k = 0; k < trackFrames.length; k++) {
     const b = trackFrames[k].ball;
     if (!b) continue;
@@ -885,7 +895,6 @@ function solvePhysics(raw, fps) {
     if (pt.u < -0.55 || pt.u > 1.55 || pt.v < -0.45 || pt.v > 1.45) trackFrames[k].ball = null;
   }
 
-  // 2. Remove isolated 1-frame teleport glitches
   for (let k = 1; k < trackFrames.length - 1; k++) {
     const b = trackFrames[k].ball;
     if (!b) continue;
@@ -895,7 +904,6 @@ function solvePhysics(raw, fps) {
     if (farPrev && farNext) trackFrames[k].ball = null;
   }
 
-  // 3. Split detections into clean flight arcs (breaking at gaps, bounces, or shot reversals)
   const detectedIndices = [];
   for (let k = 0; k < trackFrames.length; k++) if (trackFrames[k].ball) detectedIndices.push(k);
 
@@ -934,7 +942,6 @@ function solvePhysics(raw, fps) {
   }
   if (curSeg.length > 0) segments.push(curSeg);
 
-  // 4. Robust Parabolic Fit per segment (100% pure curve eliminates left-to-right juggling!)
   segments.forEach((seg, segId) => {
     const kStart = seg[0], kEnd = seg[seg.length - 1];
     const t0 = trackFrames[kStart].t;
@@ -953,7 +960,7 @@ function solvePhysics(raw, fps) {
         const px = evalQuad(cx, tau);
         const py = evalQuad(cy, tau);
         if (existing) {
-          const w = pureParabola ? 1.0 : 0.78; // 1.0 = pure glass-smooth parabola
+          const w = pureParabola ? 1.0 : 0.78;
           existing.sx = existing.x * (1 - w) + px * w;
           existing.sy = existing.y * (1 - w) + py * w;
           existing.segId = segId;
@@ -973,7 +980,6 @@ function solvePhysics(raw, fps) {
     }
   });
 
-  // 5. Project ALL points to 3D table coordinates (u, v, z) FIRST
   for (let k = 0; k < trackFrames.length; k++) {
     const b = trackFrames[k].ball;
     if (!b) continue;
@@ -983,7 +989,6 @@ function solvePhysics(raw, fps) {
     b.z = Math.max(0, Math.min(0.95, ((surf.v - b.sy) / tableH) * 0.45));
   }
 
-  // 6. Smooth 3D height z(t) per segment so 3D arcs are clean parabolas
   segments.forEach((seg) => {
     const kStart = seg[0], kEnd = seg[seg.length - 1];
     if (kEnd - kStart < 4) return;
@@ -1002,7 +1007,6 @@ function solvePhysics(raw, fps) {
     }
   });
 
-  // 7. SECOND PASS: Compute Speed, Shots & Bounces
   bounces = [];
   shots = [];
   const dt = 1 / fps;
@@ -1130,6 +1134,28 @@ function drawFlowingTrail(ctx, idx, W, Hh) {
   ctx.restore();
 }
 
+function drawWatermark(ctx, W, Hh) {
+  ctx.save();
+  const label = 'Developed by Hawber Ata';
+  const fs = Math.max(12, Math.round(Hh * 0.028));
+  ctx.font = `700 ${fs}px system-ui, -apple-system, sans-serif`;
+  const padX = Math.round(fs * 0.75);
+  const tw = ctx.measureText(label).width + padX * 2;
+  const th = Math.round(fs * 1.75);
+  const x = W - tw - Math.round(W * 0.02);
+  const y = Hh - th - Math.round(Hh * 0.03);
+  ctx.fillStyle = 'rgba(7, 9, 15, 0.62)';
+  ctx.beginPath();
+  ctx.roundRect(x, y, tw, th, 8);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+  ctx.fillText(label, x + padX, y + th * 0.68);
+  ctx.restore();
+}
+
 function renderPlayback() {
   if (document.getElementById('step4').classList.contains('active') && video.readyState >= 2) {
     if (!video.paused && video.currentTime >= clipEnd) video.currentTime = clipStart;
@@ -1206,12 +1232,14 @@ function renderPlayback() {
       if (age >= 0 && age < 1) {
         pctx.strokeStyle = b.side === 'P1' ? '#38bdf8' : '#fb923c';
         pctx.globalAlpha = 1 - age; pctx.lineWidth = 3;
-        pctx.beginPath(); pctx.ellipse(b.x * W, b.y * Hh, 8 + age * 26, 4 + age * 11, 0, 0, Math.PI * 2);
+        pctx.beginPath();
+        pctx.ellipse(b.x * W, b.y * Hh, 8 + age * 26, 4 + age * 11, 0, 0, Math.PI * 2);
         pctx.stroke(); pctx.globalAlpha = 1;
       }
     });
 
     pctx.restore();
+    drawWatermark(pctx, W, Hh);
     draw3DReplay(t);
     drawLandingSpots(t);
   }
@@ -1225,8 +1253,6 @@ function drawLandingSpots(curT = clipEnd) {
   mctx.clearRect(0, 0, W, Hh);
 
   const padX = 26, padY = 24, tw = W - padX * 2, th = Hh - padY * 2;
-
-  // ITTF Blue gradient table surface
   const grad = mctx.createLinearGradient(padX, padY, padX + tw, padY + th);
   grad.addColorStop(0, '#0f3460');
   grad.addColorStop(0.5, '#164b8a');
@@ -1234,7 +1260,6 @@ function drawLandingSpots(curT = clipEnd) {
   mctx.fillStyle = grad;
   mctx.fillRect(padX, padY, tw, th);
 
-  // Subtle tactical depth zones (Short / Mid / Deep)
   mctx.strokeStyle = 'rgba(255,255,255,0.12)'; mctx.lineWidth = 1; mctx.setLineDash([3, 3]);
   [0.17, 0.33, 0.67, 0.83].forEach(f => {
     const y = padY + f * th;
@@ -1242,63 +1267,78 @@ function drawLandingSpots(curT = clipEnd) {
   });
   mctx.setLineDash([]);
 
-  // Crisp white outer border & center line
   mctx.strokeStyle = '#f8fafc'; mctx.lineWidth = 2.5;
   mctx.strokeRect(padX, padY, tw, th);
   mctx.strokeStyle = 'rgba(248,250,252,0.55)'; mctx.lineWidth = 1.5;
   mctx.beginPath(); mctx.moveTo(W / 2, padY); mctx.lineTo(W / 2, padY + th); mctx.stroke();
 
-  // Net line + posts
   mctx.strokeStyle = '#facc15'; mctx.lineWidth = 2.5;
   mctx.beginPath(); mctx.moveTo(padX - 8, Hh / 2); mctx.lineTo(padX + tw + 8, Hh / 2); mctx.stroke();
   mctx.fillStyle = '#e2e8f0';
   mctx.fillRect(padX - 10, Hh / 2 - 3, 4, 6);
   mctx.fillRect(padX + tw + 6, Hh / 2 - 3, 4, 6);
 
-  // Labels
   mctx.fillStyle = 'rgba(255,255,255,0.55)'; mctx.font = '800 9px system-ui'; mctx.textAlign = 'center';
   mctx.fillText('P1 SIDE', W / 2, padY - 8);
   mctx.fillText('P2 SIDE', W / 2, padY + th + 15);
 
-  // Impact Heat Halos + Numbered Bounce Spots
   bounces.forEach((b, idx) => {
     const x = padX + b.v * tw, y = padY + b.u * th;
     const isP1 = b.side === 'P1';
     const col = isP1 ? '#38bdf8' : '#fb923c';
     const isActive = Math.abs(curT - b.t) < 0.35;
 
-    // Radial heat halo
     const rg = mctx.createRadialGradient(x, y, 2, x, y, isActive ? 22 : 15);
     rg.addColorStop(0, isP1 ? 'rgba(56,189,248,0.55)' : 'rgba(251,146,60,0.55)');
     rg.addColorStop(1, 'rgba(0,0,0,0)');
     mctx.fillStyle = rg;
     mctx.beginPath(); mctx.arc(x, y, isActive ? 22 : 15, 0, Math.PI * 2); mctx.fill();
 
-    // Target dot / ring
     mctx.beginPath(); mctx.arc(x, y, isActive ? 7.5 : 6, 0, Math.PI * 2);
-    if (b.interp) {
-      mctx.strokeStyle = col; mctx.lineWidth = 2.2; mctx.stroke();
-    } else {
-      mctx.fillStyle = col; mctx.fill();
-      mctx.strokeStyle = '#fff'; mctx.lineWidth = 1.5; mctx.stroke();
-    }
+    if (b.interp) { mctx.strokeStyle = col; mctx.lineWidth = 2.2; mctx.stroke(); }
+    else { mctx.fillStyle = col; mctx.fill(); mctx.strokeStyle = '#fff'; mctx.lineWidth = 1.5; mctx.stroke(); }
 
-    // Bounce number
     mctx.fillStyle = '#090b10'; mctx.font = '900 8px system-ui';
     if (!b.interp) mctx.fillText(String(idx + 1), x, y + 3);
   });
 }
 
-// BROADCAST-GRADE 3D TOURNAMENT TABLE
+// ORBIT-CAMERA 3D PROJECTION (fixes corner-view rectangular distortion)
 function proj3D(x, y, z) {
-  const cx = Math.cos(yaw3D), sx = Math.sin(yaw3D);
-  const cp = Math.cos(pitch3D), sp = Math.sin(pitch3D);
-  const rx = x * cx - y * sx;
-  const ry = x * sx + y * cx;
-  const rz = (z - 0.15) * cp - ry * sp;
-  const depth = ry * cp + (z - 0.15) * sp + 4.35;
-  const f = 430 / Math.max(0.8, depth);
-  return { x: replay3d.width / 2 + rx * f, y: replay3d.height * 0.56 - rz * f, d: depth };
+  // World: x = table length (-1.37..1.37), y = table width (-0.76..0.76), z = height up
+  const cosY = Math.cos(yaw3D), sinY = Math.sin(yaw3D);
+  const cosP = Math.cos(pitch3D), sinP = Math.sin(pitch3D);
+
+  // Camera position looking at origin (0, 0, 0.12)
+  const camX = dist3D * cosP * cosY;
+  const camY = dist3D * cosP * sinY;
+  const camZ = dist3D * sinP;
+
+  // Orthonormal camera basis (forward, right, up)
+  let fx = -camX, fy = -camY, fz = 0.12 - camZ;
+  const fl = Math.hypot(fx, fy, fz) || 1;
+  fx /= fl; fy /= fl; fz /= fl;
+
+  // World up = (0, 0, 1)
+  let rx = fy * 1 - fz * 0, ry = fz * 0 - fx * 1, rz = fx * 0 - fy * 0;
+  const rl = Math.hypot(rx, ry, rz) || 1;
+  rx /= rl; ry /= rl; rz /= rl;
+
+  const ux = ry * fz - rz * fy;
+  const uy = rz * fx - rx * fz;
+  const uz = rx * fy - ry * fx;
+
+  const dx = x - camX, dy = y - camY, dz = z - camZ;
+  const cx = dx * rx + dy * ry + dz * rz;
+  const cy = dx * ux + dy * uy + dz * uz;
+  const cz = Math.max(0.4, dx * fx + dy * fy + dz * fz);
+
+  const fov = Math.min(replay3d.width, replay3d.height) * 1.45;
+  return {
+    x: replay3d.width * 0.5 + (cx / cz) * fov,
+    y: replay3d.height * 0.54 - (cy / cz) * fov,
+    d: cz
+  };
 }
 
 function drawPoly3D(pts, fill, stroke, lw = 1.5) {
@@ -1320,38 +1360,32 @@ function draw3DReplay(curT = clipStart) {
   if (document.getElementById('view3D').style.display === 'none') return;
   r3ctx.clearRect(0, 0, replay3d.width, replay3d.height);
 
-  const floorZ = -0.76, thickZ = -0.055;
+  const floorZ = -0.76, thickZ = -0.06;
   const L = 1.37, W = 0.7625;
 
-  // 1. Subtle Arena Floor Grid
   for (let gx = -2.0; gx <= 2.01; gx += 0.5) drawLine3D([gx, -1.4, floorZ], [gx, 1.4, floorZ], 'rgba(148,163,184,0.08)', 1);
   for (let gy = -1.4; gy <= 1.41; gy += 0.46) drawLine3D([-2.0, gy, floorZ], [2.0, gy, floorZ], 'rgba(148,163,184,0.08)', 1);
 
-  // 2. Soft Table Shadow on Arena Floor
   drawPoly3D([[-L * 1.04, -W * 1.06, floorZ], [L * 1.04, -W * 1.06, floorZ], [L * 1.04, W * 1.06, floorZ], [-L * 1.04, W * 1.06, floorZ]], 'rgba(0,0,0,0.45)', null);
 
-  // 3. Tournament Table Legs & Undercarriage
   const legColor = '#1e293b', legHi = '#334155';
   const legs = [[-1.02, -0.58], [1.02, -0.58], [1.02, 0.58], [-1.02, 0.58]];
   legs.forEach(([lx, ly]) => {
     drawLine3D([lx, ly, thickZ], [lx, ly, floorZ], legColor, 5.5);
     drawLine3D([lx, ly, thickZ], [lx, ly, floorZ], legHi, 1.5);
   });
-  // Crossbars
   drawLine3D([-1.02, -0.58, -0.52], [-1.02, 0.58, -0.52], legColor, 3.5);
   drawLine3D([1.02, -0.58, -0.52], [1.02, 0.58, -0.52], legColor, 3.5);
   drawLine3D([-1.02, 0, -0.52], [1.02, 0, -0.52], legColor, 3);
 
-  // 4. 3D Table Side Aprons (Thickness)
   const sides = [
     [[-L, -W, 0], [L, -W, 0], [L, -W, thickZ], [-L, -W, thickZ], '#0b1e3d'],
     [[L, -W, 0], [L, W, 0], [L, W, thickZ], [L, -W, thickZ], '#091833'],
     [[L, W, 0], [-L, W, 0], [-L, W, thickZ], [L, W, thickZ], '#0d2347'],
     [[-L, W, 0], [-L, -W, 0], [-L, -W, thickZ], [-L, W, thickZ], '#0a1b38']
   ];
-  sides.forEach(s => drawPoly3D(s.slice(0, 4), s[4], 'rgba(148,163,184,0.2)', 1));
+  sides.forEach(s => drawPoly3D(s.slice(0, 4), s[4], 'rgba(148,163,184,0.22)', 1));
 
-  // 5. ITTF Tournament Table Top
   const tTop = [[-L, -W, 0], [L, -W, 0], [L, W, 0], [-L, W, 0]];
   const pTop = tTop.map(v => proj3D(...v));
   const tGrad = r3ctx.createLinearGradient(pTop[0].x, pTop[0].y, pTop[2].x, pTop[2].y);
@@ -1360,19 +1394,16 @@ function draw3DReplay(curT = clipStart) {
   tGrad.addColorStop(1, '#0e325e');
   drawPoly3D(tTop, tGrad, '#f8fafc', 2.2);
 
-  // Center Doubles Line
   drawLine3D([-L, 0, 0.001], [L, 0, 0.001], 'rgba(248,250,252,0.5)', 1.5);
 
-  // 6. 3D Net Assembly (Posts + Mesh Grid + White Top Tape)
   const netW = W + 0.14, netH = 0.1525;
   drawPoly3D([[0, -netW, 0], [0, netW, 0], [0, netW, netH], [0, -netW, netH]], 'rgba(226,232,240,0.14)', null);
   for (let ny = -netW + 0.12; ny < netW; ny += 0.14) drawLine3D([0, ny, 0], [0, ny, netH], 'rgba(255,255,255,0.16)', 1);
   for (let nz = 0.04; nz < netH; nz += 0.04) drawLine3D([0, -netW, nz], [0, netW, nz], 'rgba(255,255,255,0.16)', 1);
-  drawLine3D([0, -netW, netH], [0, netW, netH], '#f8fafc', 2.6); // White top tape
-  drawLine3D([0, -netW, -0.02], [0, -netW, netH + 0.015], '#94a3b8', 3.5); // Post 1
-  drawLine3D([0, netW, -0.02], [0, netW, netH + 0.015], '#94a3b8', 3.5);   // Post 2
+  drawLine3D([0, -netW, netH], [0, netW, netH], '#f8fafc', 2.6);
+  drawLine3D([0, -netW, -0.02], [0, -netW, netH + 0.015], '#94a3b8', 3.5);
+  drawLine3D([0, netW, -0.02], [0, netW, netH + 0.015], '#94a3b8', 3.5);
 
-  // 7. Bounce Impact Rings on 3D Table Surface
   bounces.forEach(b => {
     const bp = proj3D((b.u - 0.5) * 2.74, (b.v - 0.5) * 1.525, 0.002);
     const col = b.side === 'P1' ? '#38bdf8' : '#fb923c';
@@ -1382,7 +1413,6 @@ function draw3DReplay(curT = clipStart) {
     r3ctx.beginPath(); r3ctx.arc(bp.x, bp.y, 2.5, 0, Math.PI * 2); r3ctx.fill();
   });
 
-  // 8. Smooth 3D Parabolic Trajectory + Ground Shadow
   r3ctx.lineCap = 'round';
   for (let i = 1; i < trackFrames.length; i++) {
     const a = trackFrames[i - 1].ball, b = trackFrames[i].ball;
@@ -1408,7 +1438,6 @@ function draw3DReplay(curT = clipStart) {
     }
   }
 
-  // 9. Active 3D Ball + Vertical Drop Line + Shadow
   const { frame } = getFrameAt(curT);
   if (frame?.ball) {
     const b = frame.ball;
@@ -1432,7 +1461,6 @@ function draw3DReplay(curT = clipStart) {
   }
 }
 
-// 3D Camera Orbit + Tilt + Presets
 replay3d.addEventListener('pointerdown', (e) => {
   drag3D = { x: e.clientX, y: e.clientY };
   replay3d.setPointerCapture(e.pointerId);
@@ -1440,15 +1468,15 @@ replay3d.addEventListener('pointerdown', (e) => {
 replay3d.addEventListener('pointermove', (e) => {
   if (!drag3D) return;
   yaw3D += (e.clientX - drag3D.x) * 0.01;
-  pitch3D = Math.max(0.08, Math.min(1.45, pitch3D + (e.clientY - drag3D.y) * 0.008));
+  pitch3D = Math.max(0.12, Math.min(1.48, pitch3D + (e.clientY - drag3D.y) * 0.008));
   drag3D = { x: e.clientX, y: e.clientY };
   draw3DReplay(video.currentTime);
 });
 replay3d.addEventListener('pointerup', () => { drag3D = null; });
 
-document.getElementById('camCorner').onclick = () => { yaw3D = 0.62; pitch3D = 0.42; draw3DReplay(video.currentTime); };
-document.getElementById('camSide').onclick = () => { yaw3D = 0.0; pitch3D = 0.25; draw3DReplay(video.currentTime); };
-document.getElementById('camTop').onclick = () => { yaw3D = 0.0; pitch3D = 1.42; draw3DReplay(video.currentTime); };
+document.getElementById('camCorner').onclick = () => { yaw3D = 0.62; pitch3D = 0.44; dist3D = 4.6; draw3DReplay(video.currentTime); };
+document.getElementById('camSide').onclick = () => { yaw3D = 1.57; pitch3D = 0.22; dist3D = 4.6; draw3DReplay(video.currentTime); };
+document.getElementById('camTop').onclick = () => { yaw3D = 0.0; pitch3D = 1.48; dist3D = 4.8; draw3DReplay(video.currentTime); };
 
 document.getElementById('btnPlayPause').onclick = () => {
   if (video.paused) video.play(); else video.pause();
@@ -1501,7 +1529,7 @@ document.getElementById('btnSaveVid').onclick = async () => {
   rec.onstop = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(chunks, { type: 'video/webm' }));
-    a.download = `tt-vision-pro-${Date.now()}.webm`;
+    a.download = `tt-vision-pro-hawber-ata-${Date.now()}.webm`;
     a.click();
     btn.textContent = '⬇ Save Video';
   };
