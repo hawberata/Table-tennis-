@@ -9,8 +9,8 @@
   :root {
     --bg: #07090f;
     --bg-grad: radial-gradient(circle at 15% 0%, #172544 0%, #07090f 55%);
-    --surface: rgba(18, 24, 38, 0.8);
-    --surface2: rgba(30, 41, 59, 0.65);
+    --surface: rgba(18, 24, 38, 0.84);
+    --surface2: rgba(30, 41, 59, 0.68);
     --border: rgba(148, 163, 184, 0.16);
     --text: #f8fafc;
     --muted: #94a3b8;
@@ -26,8 +26,8 @@
   [data-theme="light"] {
     --bg: #f1f5f9;
     --bg-grad: radial-gradient(circle at 15% 0%, #dbeafe 0%, #f1f5f9 60%);
-    --surface: rgba(255, 255, 255, 0.88);
-    --surface2: rgba(226, 232, 240, 0.75);
+    --surface: rgba(255, 255, 255, 0.9);
+    --surface2: rgba(226, 232, 240, 0.78);
     --border: rgba(15, 23, 42, 0.12);
     --text: #0f172a;
     --muted: #475569;
@@ -73,10 +73,7 @@
   }
   .badge.ready { color: var(--green); border-color: rgba(34, 197, 94, 0.4); background: rgba(34, 197, 94, 0.1); }
   .badge.warn { color: var(--accent); border-color: rgba(250, 204, 21, 0.4); background: rgba(250, 204, 21, 0.1); }
-  .icon-btn {
-    width: 30px; height: 30px; padding: 0; border-radius: 99px;
-    justify-content: center; font-size: 13px; background: var(--surface2);
-  }
+  .icon-btn { width: 30px; height: 30px; padding: 0; border-radius: 99px; justify-content: center; font-size: 13px; background: var(--surface2); }
 
   .stepper { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 18px; }
   .st-item {
@@ -181,6 +178,72 @@
   .bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #facc15); border-radius: 99px; transition: width 0.15s ease; }
   .prog-txt { font-size: 13px; color: var(--muted); margin-bottom: 18px; font-weight: 600; }
 
+  /* Mode Switcher Bar */
+  .mode-switch {
+    display: flex; gap: 6px; padding: 4px; border-radius: 12px;
+    background: var(--surface2); border: 1px solid var(--border); margin-bottom: 12px;
+  }
+  .mode-btn {
+    flex: 1; justify-content: center; background: transparent; border: none;
+    border-radius: 9px; padding: 9px 10px; font-size: 12.5px; font-weight: 800; color: var(--muted);
+  }
+  .mode-btn.active {
+    background: linear-gradient(135deg, #fde047, #eab308);
+    color: #090b10; box-shadow: 0 2px 12px var(--accent-glow);
+  }
+
+  /* Broadcast Match Scoreboard (Alchemist Track style) */
+  .match-board {
+    background: #0b0e14; color: #f8fafc; border: 1px solid rgba(148,163,184,0.22);
+    border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; box-shadow: var(--shadow);
+  }
+  .mb-top { display: flex; justify-content: space-between; font-size: 10px; font-weight: 800; letter-spacing: 1.2px; color: #94a3b8; margin-bottom: 8px; text-transform: uppercase; }
+  .mb-names { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .mb-player { font-size: 22px; font-weight: 900; letter-spacing: 0.4px; display: flex; align-items: center; gap: 8px; text-transform: uppercase; }
+  .mb-p1 { color: var(--p1); }
+  .mb-p2 { color: var(--p2); }
+  .serve-dot { width: 9px; height: 9px; border-radius: 50%; background: #fde047; box-shadow: 0 0 10px #fde047; display: none; }
+  .serve-dot.on { display: inline-block; }
+  .mb-vs { font-size: 12px; font-weight: 800; color: #64748b; }
+
+  .mb-strip {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    border-top: 1px solid rgba(148,163,184,0.16); padding-top: 10px; gap: 8px;
+  }
+  .mb-cell { border-right: 1px solid rgba(148,163,184,0.14); padding-right: 8px; }
+  .mb-cell:last-child { border-right: none; padding-right: 0; }
+  .mb-k { font-size: 9.5px; color: #94a3b8; font-weight: 800; letter-spacing: 0.9px; text-transform: uppercase; }
+  .mb-v { font-size: 22px; font-weight: 900; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .mb-sub { font-size: 12px; color: #64748b; font-weight: 700; }
+
+  .mb-controls {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(148,163,184,0.14);
+  }
+  .btn-p1 { background: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.45); color: #7dd3fc; }
+  .btn-p2 { background: rgba(251, 146, 60, 0.14); border-color: rgba(251, 146, 60, 0.45); color: #fdba74; }
+
+  /* Match Bottom Split (Player Cards + Mini Bounce Map) */
+  .match-split {
+    display: grid; grid-template-columns: 1.35fr 0.9fr; gap: 10px; margin-bottom: 12px;
+  }
+  .m-card {
+    background: #0b0e14; color: #f8fafc; border: 1px solid rgba(148,163,184,0.2);
+    border-radius: 14px; padding: 12px 14px; position: relative; overflow: hidden;
+  }
+  .m-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; }
+  .m-card.p1::before { background: var(--p1); }
+  .m-card.p2::before { background: var(--p2); }
+  .m-card-name { font-size: 13px; font-weight: 900; letter-spacing: 0.6px; text-transform: uppercase; margin-bottom: 8px; }
+  .m-card-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .m-k { font-size: 9.5px; color: #94a3b8; font-weight: 800; letter-spacing: 0.6px; }
+  .m-v { font-size: 20px; font-weight: 900; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .m-bounce-box {
+    background: #0b0e14; border: 1px solid rgba(148,163,184,0.2);
+    border-radius: 14px; padding: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  canvas#miniBounceCanvas { width: 100%; max-width: 140px; aspect-ratio: 152 / 245; border-radius: 8px; }
+
   .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 11px 12px; box-shadow: var(--shadow); }
   .stat-k { font-size: 10px; color: var(--muted); letter-spacing: 0.8px; font-weight: 800; }
   .stat-v { font-size: 21px; font-weight: 900; margin-top: 3px; font-variant-numeric: tabular-nums; }
@@ -228,8 +291,11 @@
   .footer-credit { text-align: center; margin-top: 18px; font-size: 12px; color: var(--muted); line-height: 1.6; }
   .footer-credit strong { color: var(--text); }
 
-  @media (max-width: 520px) {
+  @media (max-width: 560px) {
     .grid-4 { grid-template-columns: repeat(2, 1fr); }
+    .mb-strip { grid-template-columns: repeat(2, 1fr); }
+    .mb-cell { border-right: none; }
+    .match-split { grid-template-columns: 1fr; }
     .st-label { display: none; }
   }
 </style>
@@ -310,7 +376,29 @@
     </div>
 
     <div class="panel">
-      <div class="grid-2">
+      <div class="grid-2" style="margin-bottom:10px;">
+        <div class="field">
+          <label>Player 1 Name (Left)</label>
+          <input type="text" id="p1NameIn" value="PLAYER 1" maxlength="16" />
+        </div>
+        <div class="field">
+          <label>Player 2 Name (Right)</label>
+          <input type="text" id="p2NameIn" value="PLAYER 2" maxlength="16" />
+        </div>
+        <div class="field">
+          <label>First Server</label>
+          <select id="firstServer">
+            <option value="P1" selected>Player 1 (Left)</option>
+            <option value="P2">Player 2 (Right)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Match Format</label>
+          <select id="gameTo">
+            <option value="11" selected>Game to 11 (ITTF)</option>
+            <option value="21">Game to 21</option>
+          </select>
+        </div>
         <div class="field">
           <label>Start at (sec)</label>
           <input type="number" id="startSec" value="0" min="0" step="0.5" />
@@ -373,7 +461,7 @@
   <!-- STEP 4 -->
   <section id="step4" class="step">
     <div class="row" style="justify-content:space-between; margin-bottom:10px;">
-      <h2>Rally Breakdown</h2>
+      <h2>Rally Analysis</h2>
       <div class="row" style="margin:0;">
         <button id="btnSaveVid">⬇ Save Video</button>
         <button id="btnAdjust">Adjust Table</button>
@@ -381,13 +469,59 @@
       </div>
     </div>
 
-    <div class="grid-4" style="margin-bottom:12px;">
+    <!-- CLASSIC vs MATCH BROADCAST SWITCHER -->
+    <div class="mode-switch">
+      <button class="mode-btn active" id="btnClassicMode">📊 Classic View</button>
+      <button class="mode-btn" id="btnMatchMode">🏆 Match Broadcast</button>
+    </div>
+
+    <!-- CLASSIC TOP STATS -->
+    <div id="classicTopStats" class="grid-4" style="margin-bottom:12px;">
       <div class="stat-card"><div class="stat-k">SHOTS</div><div class="stat-v" id="stShots">0</div></div>
       <div class="stat-card"><div class="stat-k">RALLY TIME</div><div class="stat-v" id="stRally">0.0<span class="stat-unit">s</span></div></div>
       <div class="stat-card"><div class="stat-k">PEAK SPEED</div><div class="stat-v" id="stPeak">0 <span class="stat-unit">km/h</span></div></div>
       <div class="stat-card"><div class="stat-k">BOUNCES</div><div class="stat-v" id="stBounces">0</div></div>
     </div>
 
+    <!-- MATCH BROADCAST SCOREBOARD (Hidden in Classic Mode) -->
+    <div id="matchBoardWrap" class="match-board" style="display:none;">
+      <div class="mb-top">
+        <span>TT VISION PRO · HAWBER ATA</span>
+        <span id="mbFormatLbl">TABLE TENNIS · GAME TO 11</span>
+      </div>
+      <div class="mb-names">
+        <div class="mb-player mb-p1"><span id="mbP1Name">PLAYER 1</span><span class="serve-dot on" id="mbP1Serve"></span></div>
+        <div class="mb-vs">VS</div>
+        <div class="mb-player mb-p2"><span class="serve-dot" id="mbP2Serve"></span><span id="mbP2Name">PLAYER 2</span></div>
+      </div>
+      <div class="mb-strip">
+        <div class="mb-cell">
+          <div class="mb-k">SCORE</div>
+          <div class="mb-v"><span id="mbS1" style="color:var(--p1)">0</span> <span style="color:#475569">-</span> <span id="mbS2" style="color:var(--p2)">0</span></div>
+        </div>
+        <div class="mb-cell">
+          <div class="mb-k">POINT</div>
+          <div class="mb-v"><span id="mbPointNum">1</span><span class="mb-sub" id="mbPointTotal">/11</span></div>
+        </div>
+        <div class="mb-cell">
+          <div class="mb-k">RALLY TIME</div>
+          <div class="mb-v" id="mbRallyTime">00.0</div>
+        </div>
+        <div class="mb-cell">
+          <div class="mb-k">SHOTS</div>
+          <div class="mb-v" id="mbShots">0</div>
+        </div>
+      </div>
+      <div class="mb-controls">
+        <button class="btn-p1" id="btnAddP1">+1 <span id="btnLblP1">P1</span></button>
+        <button class="btn-p2" id="btnAddP2">+1 <span id="btnLblP2">P2</span></button>
+        <button id="btnUndoPt">↺ Undo</button>
+        <button id="btnResetMatch">Reset</button>
+        <span style="font-size:11px; color:#94a3b8; margin-left:auto;" id="mbSuggestTxt"></span>
+      </div>
+    </div>
+
+    <!-- VIDEO CANVAS STAGE -->
     <div class="stage" id="playStage">
       <canvas id="playCanvas" class="full"></canvas>
     </div>
@@ -410,6 +544,33 @@
       <button class="chip" data-layer="closeup">Close-up</button>
     </div>
 
+    <!-- MATCH BOTTOM SPLIT (Stacked Player Shots/Serves + Mini Bounce Map) -->
+    <div id="matchSplitWrap" class="match-split" style="display:none;">
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <div class="m-card p1">
+          <div class="m-card-name" style="color:var(--p1)" id="mcP1Name">PLAYER 1</div>
+          <div class="m-card-grid">
+            <div><div class="m-k">SHOTS</div><div class="m-v" id="mcP1Shots">0</div></div>
+            <div><div class="m-k">SERVES</div><div class="m-v" id="mcP1Serves">0</div></div>
+            <div><div class="m-k">PEAK</div><div class="m-v" id="mcP1Peak">0</div></div>
+          </div>
+        </div>
+        <div class="m-card p2">
+          <div class="m-card-name" style="color:var(--p2)" id="mcP2Name">PLAYER 2</div>
+          <div class="m-card-grid">
+            <div><div class="m-k">SHOTS</div><div class="m-v" id="mcP2Shots">0</div></div>
+            <div><div class="m-k">SERVES</div><div class="m-v" id="mcP2Serves">0</div></div>
+            <div><div class="m-k">PEAK</div><div class="m-v" id="mcP2Peak">0</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="m-bounce-box">
+        <div style="font-size:10px; font-weight:800; letter-spacing:1px; color:#94a3b8; margin-bottom:6px;">BOUNCES</div>
+        <canvas id="miniBounceCanvas" width="160" height="256"></canvas>
+      </div>
+    </div>
+
+    <!-- CLASSIC PLAYER FH/BH & SPEED TABLE -->
     <div class="panel" style="padding:12px 14px;">
       <div style="font-size:12px; font-weight:800; letter-spacing:0.6px; color:var(--muted); margin-bottom:8px; text-transform:uppercase;">
         Player Shot &amp; Speed Breakdown
@@ -428,7 +589,7 @@
           </thead>
           <tbody>
             <tr>
-              <td><span class="p-tag"><span class="p-dot" style="background:var(--p1)"></span>Player 1 (Left)</span></td>
+              <td><span class="p-tag"><span class="p-dot" style="background:var(--p1)"></span><span id="tblP1Name">Player 1</span></span></td>
               <td id="p1Total">0</td>
               <td id="p1FH">0</td>
               <td id="p1BH">0</td>
@@ -436,7 +597,7 @@
               <td id="p1Peak">0 km/h</td>
             </tr>
             <tr>
-              <td><span class="p-tag"><span class="p-dot" style="background:var(--p2)"></span>Player 2 (Right)</span></td>
+              <td><span class="p-tag"><span class="p-dot" style="background:var(--p2)"></span><span id="tblP2Name">Player 2</span></span></td>
               <td id="p2Total">0</td>
               <td id="p2FH">0</td>
               <td id="p2BH">0</td>
@@ -448,6 +609,7 @@
       </div>
     </div>
 
+    <!-- 3D TOURNAMENT TABLE & TACTICAL LANDING PAD (Always Available in Both Modes!) -->
     <div class="panel">
       <div class="tabs">
         <button class="tab active" id="tab3D">3D Tournament Table</button>
@@ -502,6 +664,8 @@ const playCanvas = document.getElementById('playCanvas');
 const pctx = playCanvas.getContext('2d');
 const mapCanvas = document.getElementById('mapCanvas');
 const mctx = mapCanvas.getContext('2d');
+const miniBounceCanvas = document.getElementById('miniBounceCanvas');
+const mbctx = miniBounceCanvas.getContext('2d');
 const replay3d = document.getElementById('replay3d');
 const r3ctx = replay3d.getContext('2d');
 const aiBadge = document.getElementById('aiBadge');
@@ -538,7 +702,117 @@ const POSE_LINKS = [
 ];
 const POSE_JOINTS = [11,12,13,14,15,16,23,24,25,26,27,28];
 
-// Cache-first downloader with live progress bar
+// Match Broadcast State
+let uiMode = 'classic'; // 'classic' | 'match'
+const matchState = {
+  p1Name: 'PLAYER 1',
+  p2Name: 'PLAYER 2',
+  s1: 0,
+  s2: 0,
+  firstServer: 'P1',
+  gameTo: 11,
+  history: [], // ['P1', 'P2', ...]
+  lastWinner: null,
+  rallyDur: 0
+};
+
+function getCurrentServer() {
+  const totalPts = matchState.s1 + matchState.s2;
+  const deuceAt = matchState.gameTo - 1;
+  let flips = 0;
+  if (matchState.s1 >= deuceAt && matchState.s2 >= deuceAt) {
+    flips = deuceAt + (totalPts - 2 * deuceAt);
+  } else {
+    flips = Math.floor(totalPts / 2);
+  }
+  const other = matchState.firstServer === 'P1' ? 'P2' : 'P1';
+  return (flips % 2 === 0) ? matchState.firstServer : other;
+}
+
+function getServeCounts() {
+  let c1 = 0, c2 = 0;
+  const totalPts = matchState.s1 + matchState.s2;
+  const deuceAt = matchState.gameTo - 1;
+  const other = matchState.firstServer === 'P1' ? 'P2' : 'P1';
+  for (let p = 0; p < totalPts; p++) {
+    const flips = (p >= 2 * deuceAt) ? (deuceAt + (p - 2 * deuceAt)) : Math.floor(p / 2);
+    const srv = (flips % 2 === 0) ? matchState.firstServer : other;
+    if (srv === 'P1') c1++; else c2++;
+  }
+  return { c1, c2 };
+}
+
+function syncMatchUI() {
+  matchState.p1Name = (document.getElementById('p1NameIn').value.trim() || 'PLAYER 1').toUpperCase();
+  matchState.p2Name = (document.getElementById('p2NameIn').value.trim() || 'PLAYER 2').toUpperCase();
+  matchState.firstServer = document.getElementById('firstServer').value;
+  matchState.gameTo = parseInt(document.getElementById('gameTo').value, 10) || 11;
+
+  document.getElementById('mbFormatLbl').textContent = `TABLE TENNIS · GAME TO ${matchState.gameTo}`;
+  document.getElementById('mbP1Name').textContent = matchState.p1Name;
+  document.getElementById('mbP2Name').textContent = matchState.p2Name;
+  document.getElementById('btnLblP1').textContent = matchState.p1Name;
+  document.getElementById('btnLblP2').textContent = matchState.p2Name;
+  document.getElementById('mcP1Name').textContent = matchState.p1Name;
+  document.getElementById('mcP2Name').textContent = matchState.p2Name;
+  document.getElementById('tblP1Name').textContent = matchState.p1Name;
+  document.getElementById('tblP2Name').textContent = matchState.p2Name;
+
+  document.getElementById('mbS1').textContent = matchState.s1;
+  document.getElementById('mbS2').textContent = matchState.s2;
+  const ptNum = Math.max(1, matchState.s1 + matchState.s2);
+  document.getElementById('mbPointNum').textContent = ptNum;
+  document.getElementById('mbPointTotal').textContent = `/${matchState.gameTo}`;
+  document.getElementById('mbRallyTime').textContent = matchState.rallyDur.toFixed(1).padStart(4, '0');
+  document.getElementById('mbShots').textContent = shots.length;
+
+  const srv = getCurrentServer();
+  document.getElementById('mbP1Serve').classList.toggle('on', srv === 'P1');
+  document.getElementById('mbP2Serve').classList.toggle('on', srv === 'P2');
+
+  const { c1, c2 } = getServeCounts();
+  document.getElementById('mcP1Serves').textContent = c1;
+  document.getElementById('mcP2Serves').textContent = c2;
+}
+
+document.getElementById('btnClassicMode').onclick = () => {
+  uiMode = 'classic';
+  document.getElementById('btnClassicMode').classList.add('active');
+  document.getElementById('btnMatchMode').classList.remove('active');
+  document.getElementById('classicTopStats').style.display = 'grid';
+  document.getElementById('matchBoardWrap').style.display = 'none';
+  document.getElementById('matchSplitWrap').style.display = 'none';
+};
+
+document.getElementById('btnMatchMode').onclick = () => {
+  uiMode = 'match';
+  document.getElementById('btnMatchMode').classList.add('active');
+  document.getElementById('btnClassicMode').classList.remove('active');
+  document.getElementById('classicTopStats').style.display = 'none';
+  document.getElementById('matchBoardWrap').style.display = 'block';
+  document.getElementById('matchSplitWrap').style.display = 'grid';
+  syncMatchUI();
+  drawMiniBounces();
+};
+
+document.getElementById('btnAddP1').onclick = () => {
+  matchState.s1++; matchState.history.push('P1'); matchState.lastWinner = 'P1'; syncMatchUI();
+};
+document.getElementById('btnAddP2').onclick = () => {
+  matchState.s2++; matchState.history.push('P2'); matchState.lastWinner = 'P2'; syncMatchUI();
+};
+document.getElementById('btnUndoPt').onclick = () => {
+  const last = matchState.history.pop();
+  if (last === 'P1' && matchState.s1 > 0) matchState.s1--;
+  if (last === 'P2' && matchState.s2 > 0) matchState.s2--;
+  matchState.lastWinner = matchState.history[matchState.history.length - 1] || null;
+  syncMatchUI();
+};
+document.getElementById('btnResetMatch').onclick = () => {
+  matchState.s1 = 0; matchState.s2 = 0; matchState.history = []; matchState.lastWinner = null; syncMatchUI();
+};
+
+// Cache-first downloader
 async function fetchWithCache(url, barWrapId, barFillId, statusEl, label) {
   const barWrap = document.getElementById(barWrapId);
   const barFill = document.getElementById(barFillId);
@@ -623,7 +897,6 @@ async function loadBatModelFromBuffer(buf, sourceLabel) {
   document.getElementById('batModelSub').textContent = `Loaded from ${sourceLabel} · racket_det_fp16.onnx`;
 }
 
-// Auto-download & cache both ONNX models on startup
 (async function autoBootModels() {
   try {
     const { buffer, fromCache } = await fetchWithCache(HF_BALL_URL, 'ballBarWrap', 'ballBarFill', document.getElementById('ballModelStatus'), 'Ball Model');
@@ -920,7 +1193,6 @@ function extractBallFromHeatmap(outData, offset, thresh) {
   return { x: (sumX / sumW) / MW, y: (sumY / sumW) / MH, conf: sumW / count };
 }
 
-// RTMDet-M Bat Detection (640x640 BGR, mean=[103.53,116.28,123.675], std=[57.375,57.12,58.395])
 const batInputBuf = new Float32Array(3 * BW * BH);
 function boxIoU(a, b) {
   const ix1 = Math.max(a.x1, b.x1), iy1 = Math.max(a.y1, b.y1);
@@ -1104,7 +1376,6 @@ document.getElementById('btnTrack').onclick = async () => {
     batchTimes.push(t);
     batchPoses.push(followPlayers ? detectPoseOnWorkCanvas(fps) : []);
 
-    // Run Bat Detector every 2 frames to keep WebGPU fast
     if (followBats) {
       if (frameCounter % 2 === 0) lastBats = await detectBatsOnWorkCanvas();
       batchBats.push(lastBats);
@@ -1170,13 +1441,8 @@ function fitRobustQuadratic(ts, ys) {
 
 function evalQuad(c, t) { return c[0] + c[1] * t + c[2] * t * t; }
 
-// Bat-assisted Forehand (FH) vs Backhand (BH) classification
 function classifyStroke(frameIdx, hitterSide) {
-  // Search 2..8 frames before net crossing for closest bat-to-ball contact frame
-  let bestIdx = Math.max(0, frameIdx - 4);
-  let bestDist = Infinity;
-  let contactBat = null;
-
+  let bestIdx = Math.max(0, frameIdx - 4), bestDist = Infinity, contactBat = null;
   for (let k = Math.max(0, frameIdx - 8); k <= Math.max(0, frameIdx - 1); k++) {
     const f = trackFrames[k];
     if (!f?.ball || !f.bats?.length) continue;
@@ -1208,9 +1474,7 @@ function classifyStroke(frameIdx, hitterSide) {
       }
     }
   }
-  if (ball) {
-    return hitterSide === 'P1' ? (ball.v >= 0.48 ? 'FH' : 'BH') : (ball.v <= 0.52 ? 'FH' : 'BH');
-  }
+  if (ball) return hitterSide === 'P1' ? (ball.v >= 0.48 ? 'FH' : 'BH') : (ball.v <= 0.52 ? 'FH' : 'BH');
   return 'FH';
 }
 
@@ -1403,9 +1667,19 @@ function solvePhysics(raw, fps) {
     }
   }
 
+  matchState.rallyDur = firstBallT !== null ? (lastBallT - firstBallT) : 0;
+
+  // AI Point Suggestion: based on last valid bounce side
+  let suggest = "";
+  if (bounces.length > 0) {
+    const lastB = bounces[bounces.length - 1];
+    const winner = lastB.side === 'P1' ? 'P2' : 'P1';
+    suggest = `AI hint: ${winner === 'P1' ? matchState.p1Name : matchState.p2Name} (last bounce on ${lastB.side})`;
+  }
+  document.getElementById('mbSuggestTxt').textContent = suggest;
+
   document.getElementById('stShots').textContent = shots.length;
-  document.getElementById('stRally').innerHTML = firstBallT !== null
-    ? `${(lastBallT - firstBallT).toFixed(1)}<span class="stat-unit">s</span>` : `0.0<span class="stat-unit">s</span>`;
+  document.getElementById('stRally').innerHTML = `${matchState.rallyDur.toFixed(1)}<span class="stat-unit">s</span>`;
   document.getElementById('stPeak').innerHTML = `${Math.round(peakSpd)} <span class="stat-unit">km/h</span>`;
   document.getElementById('stBounces').textContent = bounces.length;
 
@@ -1419,7 +1693,11 @@ function solvePhysics(raw, fps) {
     document.getElementById(`${pre}BH`).textContent = ps.bh;
     document.getElementById(`${pre}Avg`).textContent = `${avg} km/h`;
     document.getElementById(`${pre}Peak`).textContent = `${peak} km/h`;
+    document.getElementById(`mc${id}Shots`).textContent = ps.total;
+    document.getElementById(`mc${id}Peak`).textContent = `${peak}`;
   });
+
+  syncMatchUI();
 }
 
 // STEP 4: INTERACTIVE REVIEW
@@ -1428,7 +1706,9 @@ function setupReview() {
   seek.min = clipStart; seek.max = clipEnd; seek.value = clipStart;
   video.currentTime = clipStart;
   video.playbackRate = playRate;
+  syncMatchUI();
   drawLandingSpots(clipStart);
+  drawMiniBounces();
   draw3DReplay(clipStart);
   if (!playLoopId) playLoopId = requestAnimationFrame(renderPlayback);
 }
@@ -1450,8 +1730,7 @@ function speedCol(kmh) {
 function ballXY(b) { return layers.smooth ? { x: b.sx, y: b.sy } : { x: b.x, y: b.y }; }
 
 function drawGhostDotsTrail(ctx, idx, W, Hh) {
-  const trailLen = 16;
-  const start = Math.max(0, idx - trailLen);
+  const trailLen = 16, start = Math.max(0, idx - trailLen);
   ctx.save();
   for (let k = start; k < idx; k++) {
     const b = trackFrames[k].ball;
@@ -1461,9 +1740,7 @@ function drawGhostDotsTrail(ctx, idx, W, Hh) {
     const r = 2.0 + frac * 3.0;
     ctx.globalAlpha = Math.pow(frac, 1.35) * 0.88;
     ctx.fillStyle = '#fde047';
-    ctx.beginPath();
-    ctx.arc(p.x * W, p.y * Hh, r, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(p.x * W, p.y * Hh, r, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
 }
@@ -1501,6 +1778,48 @@ function drawFlowingRibbon(ctx, idx, W, Hh) {
   };
   for (const p of pts) { if (!p) { flush(chunk); chunk = []; } else chunk.push(p); }
   flush(chunk);
+  ctx.restore();
+}
+
+function drawMatchVideoOverlays(ctx, W, Hh, frame) {
+  ctx.save();
+  // Top-left Broadcast Pill
+  const ptNum = Math.max(1, matchState.s1 + matchState.s2);
+  const winName = matchState.lastWinner === 'P1' ? matchState.p1Name : (matchState.lastWinner === 'P2' ? matchState.p2Name : `${matchState.s1}-${matchState.s2}`);
+  const pillTxt = matchState.lastWinner
+    ? `POINT ${ptNum} TO ${winName}  ·  ${shots.length} SHOTS  ·  ${matchState.rallyDur.toFixed(1)} s`
+    : `SCORE ${matchState.s1} - ${matchState.s2}  ·  ${shots.length} SHOTS  ·  ${matchState.rallyDur.toFixed(1)} s`;
+
+  const fs = Math.max(11, Math.round(Hh * 0.026));
+  ctx.font = `800 ${fs}px system-ui, -apple-system, sans-serif`;
+  const padX = Math.round(fs * 0.8);
+  const tw = ctx.measureText(pillTxt).width + padX * 2;
+  const th = Math.round(fs * 1.85);
+  const x = Math.round(W * 0.02), y = Math.round(Hh * 0.03);
+  ctx.fillStyle = 'rgba(7, 9, 15, 0.78)';
+  ctx.beginPath(); ctx.roundRect(x, y, tw, th, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(248, 250, 252, 0.2)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillText(pillTxt, x + padX, y + th * 0.68);
+
+  // Floating Player Name Tags above MediaPipe Head Landmarks
+  if (frame && frame.poses && frame.poses.length > 0) {
+    const sorted = [...frame.poses].sort((a, b) => (a[0]?.x || 0) - (b[0]?.x || 0));
+    sorted.forEach((lm, pi) => {
+      const head = lm[0];
+      if (!head || head.visibility < 0.35) return;
+      const name = pi === 0 ? matchState.p1Name : matchState.p2Name;
+      const col = pi === 0 ? '#38bdf8' : '#fb923c';
+      const hx = head.x * W, hy = Math.max(th + 20, head.y * Hh - Hh * 0.08);
+      const nw = ctx.measureText(name).width + 16;
+      const nh = Math.round(fs * 1.6);
+      ctx.fillStyle = 'rgba(7, 9, 15, 0.82)';
+      ctx.beginPath(); ctx.roundRect(hx - nw / 2, hy - nh, nw, nh, 5); ctx.fill();
+      ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(name, hx - nw / 2 + 8, hy - nh * 0.28);
+    });
+  }
   ctx.restore();
 }
 
@@ -1575,13 +1894,11 @@ function renderPlayback() {
       });
     }
 
-    // Draw Detected Bat Bounding Boxes
     if (layers.bats && frame && frame.bats && frame.bats.length > 0) {
       frame.bats.forEach(bat => {
         const col = bat.cx < 0.5 ? '#38bdf8' : '#fb923c';
         pctx.save();
-        pctx.strokeStyle = col;
-        pctx.lineWidth = 2.2;
+        pctx.strokeStyle = col; pctx.lineWidth = 2.2;
         pctx.strokeRect(bat.x1 * W, bat.y1 * Hh, (bat.x2 - bat.x1) * W, (bat.y2 - bat.y1) * Hh);
         pctx.restore();
       });
@@ -1629,11 +1946,40 @@ function renderPlayback() {
     });
 
     pctx.restore();
+    if (uiMode === 'match') drawMatchVideoOverlays(pctx, W, Hh, frame);
     drawWatermark(pctx, W, Hh);
     draw3DReplay(t);
     drawLandingSpots(t);
   }
   playLoopId = requestAnimationFrame(renderPlayback);
+}
+
+// COMPACT MINI BOUNCE MAP FOR MATCH BROADCAST MODE
+function drawMiniBounces() {
+  const W = miniBounceCanvas.width, Hh = miniBounceCanvas.height;
+  mbctx.clearRect(0, 0, W, Hh);
+  const padX = 18, padY = 20, tw = W - padX * 2, th = Hh - padY * 2;
+  mbctx.fillStyle = '#0e1726';
+  mbctx.fillRect(padX, padY, tw, th);
+  mbctx.strokeStyle = '#64748b'; mbctx.lineWidth = 1.5;
+  mbctx.strokeRect(padX, padY, tw, th);
+  mbctx.strokeStyle = 'rgba(148,163,184,0.3)';
+  mbctx.beginPath(); mbctx.moveTo(W / 2, padY); mbctx.lineTo(W / 2, padY + th); mbctx.stroke();
+  mbctx.strokeStyle = '#facc15'; mbctx.lineWidth = 2;
+  mbctx.beginPath(); mbctx.moveTo(padX - 6, Hh / 2); mbctx.lineTo(padX + tw + 6, Hh / 2); mbctx.stroke();
+
+  mbctx.fillStyle = '#38bdf8'; mbctx.font = '800 9px system-ui'; mbctx.textAlign = 'center';
+  mbctx.fillText(matchState.p1Name.slice(0, 10), W / 2, padY - 6);
+  mbctx.fillStyle = '#fb923c';
+  mbctx.fillText(matchState.p2Name.slice(0, 10), W / 2, padY + th + 13);
+
+  bounces.forEach(b => {
+    const x = padX + b.v * tw, y = padY + b.u * th;
+    const col = b.side === 'P1' ? '#38bdf8' : '#fb923c';
+    mbctx.beginPath(); mbctx.arc(x, y, 4.2, 0, Math.PI * 2);
+    if (b.interp) { mbctx.strokeStyle = col; mbctx.lineWidth = 1.8; mbctx.stroke(); }
+    else { mbctx.fillStyle = col; mbctx.fill(); }
+  });
 }
 
 // PRO TACTICAL LANDING PAD
@@ -1669,8 +2015,8 @@ function drawLandingSpots(curT = clipEnd) {
   mctx.fillRect(padX + tw + 6, Hh / 2 - 3, 4, 6);
 
   mctx.fillStyle = 'rgba(255,255,255,0.55)'; mctx.font = '800 9px system-ui'; mctx.textAlign = 'center';
-  mctx.fillText('P1 SIDE', W / 2, padY - 8);
-  mctx.fillText('P2 SIDE', W / 2, padY + th + 15);
+  mctx.fillText(matchState.p1Name, W / 2, padY - 8);
+  mctx.fillText(matchState.p2Name, W / 2, padY + th + 15);
 
   bounces.forEach((b, idx) => {
     const x = padX + b.v * tw, y = padY + b.u * th;
