@@ -184,6 +184,18 @@
   .stat-v { font-size: 21px; font-weight: 900; margin-top: 3px; font-variant-numeric: tabular-nums; }
   .stat-unit { font-size: 11px; color: var(--muted); font-weight: 700; }
 
+  /* Player FH/BH & Speed Breakdown Table */
+  .table-wrap { overflow-x: auto; }
+  .stats-table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .stats-table th {
+    text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.6px;
+    color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--border); font-weight: 800;
+  }
+  .stats-table td { padding: 10px; border-bottom: 1px solid var(--border); font-weight: 700; }
+  .stats-table tr:last-child td { border-bottom: none; }
+  .p-tag { display: inline-flex; align-items: center; gap: 7px; font-weight: 800; }
+  .p-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
   .scrubber {
     display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
     padding: 8px 12px; border-radius: 12px;
@@ -336,7 +348,7 @@
   <section id="step3" class="step">
     <div class="panel progress-wrap">
       <div class="pulse-ring"></div>
-      <h2>Tracking Rally</h2>
+      <h2>Watching Your Game</h2>
       <div class="bar-bg"><div class="bar-fill" id="progBar"></div></div>
       <div class="prog-txt" id="progTxt">Preparing...</div>
       <button class="danger" id="btnStop">Stop Processing</button>
@@ -373,12 +385,52 @@
     </div>
 
     <div class="row">
-      <button class="chip on" data-layer="ball">Ball Trail</button>
-      <button class="chip on" data-layer="smooth">✨ Pure Parabola</button>
+      <button class="chip on" data-layer="ball">🟡 Ghost Dots</button>
+      <button class="chip" data-layer="ribbon">Ribbon Line</button>
+      <button class="chip on" data-layer="smooth">✨ Parabola Fit</button>
       <button class="chip on" data-layer="players">Players</button>
       <button class="chip on" data-layer="table">Table</button>
       <button class="chip on" data-layer="speeds">Speeds</button>
       <button class="chip" data-layer="closeup">Close-up</button>
+    </div>
+
+    <!-- PLAYER FOREHAND / BACKHAND & SPEED TABLE -->
+    <div class="panel" style="padding:12px 14px;">
+      <div style="font-size:12px; font-weight:800; letter-spacing:0.6px; color:var(--muted); margin-bottom:8px; text-transform:uppercase;">
+        Player Shot &amp; Speed Breakdown
+      </div>
+      <div class="table-wrap">
+        <table class="stats-table">
+          <thead>
+            <tr>
+              <th>Player</th>
+              <th>Shots</th>
+              <th>Forehand (FH)</th>
+              <th>Backhand (BH)</th>
+              <th>Avg Speed</th>
+              <th>Peak Speed</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="p-tag"><span class="p-dot" style="background:var(--p1)"></span>Player 1 (Left)</span></td>
+              <td id="p1Total">0</td>
+              <td id="p1FH">0</td>
+              <td id="p1BH">0</td>
+              <td id="p1Avg">0 km/h</td>
+              <td id="p1Peak">0 km/h</td>
+            </tr>
+            <tr>
+              <td><span class="p-tag"><span class="p-dot" style="background:var(--p2)"></span>Player 2 (Right)</span></td>
+              <td id="p2Total">0</td>
+              <td id="p2FH">0</td>
+              <td id="p2BH">0</td>
+              <td id="p2Avg">0 km/h</td>
+              <td id="p2Peak">0 km/h</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <div class="panel">
@@ -459,29 +511,19 @@ const POSE_LINKS = [
 ];
 const POSE_JOINTS = [11,12,13,14,15,16,23,24,25,26,27,28];
 
-// 1. Load Mediabunny (WebCodecs) for exact frame decoding
 async function initMediabunny() {
-  if (typeof VideoDecoder === 'undefined') {
-    decodeBadge.textContent = "Decoder: HTML5";
-    return;
-  }
+  if (typeof VideoDecoder === 'undefined') { decodeBadge.textContent = "Decoder: HTML5"; return; }
   try {
     const mb = await import("https://cdn.jsdelivr.net/npm/mediabunny/+esm");
     if (mb && mb.Input && mb.BlobSource && mb.CanvasSink && mb.ALL_FORMATS) {
       mediabunny = mb;
       decodeBadge.textContent = "Mediabunny WebCodecs";
       decodeBadge.classList.add("ready");
-    } else {
-      decodeBadge.textContent = "Decoder: HTML5";
-    }
-  } catch (err) {
-    console.warn("Mediabunny load fallback:", err);
-    decodeBadge.textContent = "Decoder: HTML5";
-  }
+    } else { decodeBadge.textContent = "Decoder: HTML5"; }
+  } catch { decodeBadge.textContent = "Decoder: HTML5"; }
 }
 initMediabunny();
 
-// 2. Load TrackNetV3 ONNX
 async function createOnnxSession(arrayBuffer) {
   onnxBadge.textContent = "ONNX: Loading...";
   document.getElementById('modelStatus').textContent = "Initializing TrackNetV3...";
@@ -524,7 +566,6 @@ document.getElementById('onnxInput').onchange = async (e) => {
   e.target.value = '';
 };
 
-// 3. Load MediaPipe Full in VIDEO mode (temporal tracking across frames)
 async function initMediaPipe() {
   try {
     const vision = await FilesetResolver.forVisionTasks(
@@ -546,9 +587,7 @@ async function initMediaPipe() {
     poseMode = "VIDEO";
     aiBadge.textContent = "MediaPipe Full (VIDEO)";
     aiBadge.classList.add("ready");
-  } catch {
-    aiBadge.textContent = "MediaPipe Offline";
-  }
+  } catch { aiBadge.textContent = "MediaPipe Offline"; }
 }
 initMediaPipe();
 
@@ -561,7 +600,7 @@ let dragIdx = -1, H = null, Hinv = null, abortFlag = false;
 let trackFrames = [], bounces = [], shots = [];
 let clipStart = 0, clipEnd = 6;
 
-const layers = { ball: true, smooth: true, players: true, table: true, speeds: true, closeup: false };
+const layers = { ball: true, ribbon: false, smooth: true, players: true, table: true, speeds: true, closeup: false };
 let playRate = 1.0, playLoopId = null;
 let yaw3D = 0.62, pitch3D = 0.44, dist3D = 4.6, drag3D = null;
 
@@ -735,7 +774,7 @@ document.getElementById('btnResetDots').onclick = () => { corners = [{ x: 0.28, 
 document.getElementById('btnOtherClip1').onclick = () => showStep(1);
 document.getElementById('startSec').onchange = async (e) => { await seekTo(parseFloat(e.target.value) || 0); drawCalib(); };
 
-// STEP 3: MEDIABUNNY WEBCODECS + TRACKNET V3 + MEDIAPIPE FULL (VIDEO MODE)
+// STEP 3: MEDIABUNNY WEBCODECS + TRACKNET V3 + MEDIAPIPE FULL
 document.getElementById('btnStop').onclick = () => { abortFlag = true; };
 
 function rgbaToCHW(rgba, dst, channelOffset, isBGR) {
@@ -778,7 +817,6 @@ function extractBallFromHeatmap(outData, offset, thresh) {
   return { x: (sumX / sumW) / MW, y: (sumY / sumW) / MH, conf: sumW / count };
 }
 
-// Helper: Stream frames at exact timestamps via Mediabunny WebCodecs (with HTML5 <video> fallback)
 async function* streamFramesAtTimestamps(timestamps) {
   if (mediabunny && currentVideoFile) {
     let mbInput = null;
@@ -805,13 +843,8 @@ async function* streamFramesAtTimestamps(timestamps) {
         return;
       }
       mbInput.dispose?.();
-    } catch (err) {
-      console.warn("Mediabunny decode fallback to HTML5 video:", err);
-      mbInput?.dispose?.();
-    }
+    } catch { mbInput?.dispose?.(); }
   }
-
-  // Fallback: HTML5 <video> seeking
   for (const t of timestamps) {
     if (abortFlag) break;
     await seekTo(t);
@@ -828,9 +861,7 @@ function detectPoseOnWorkCanvas(fps) {
       ? poseLandmarker.detectForVideo(workCanvas, poseClockMs)
       : poseLandmarker.detect(workCanvas);
     return res.landmarks || [];
-  } catch {
-    return [];
-  }
+  } catch { return []; }
 }
 
 document.getElementById('btnTrack').onclick = async () => {
@@ -850,7 +881,6 @@ document.getElementById('btnTrack').onclick = async () => {
   const isBGR = document.getElementById('colorOrder').value === 'bgr';
   const followPlayers = document.getElementById('chkPlayers').checked;
 
-  // PASS 1: Median Background (9 evenly spaced frames via Mediabunny WebCodecs)
   progTxt.textContent = "Pass 1/3: Building median background (WebCodecs)...";
   progBar.style.width = "6%";
   const N_MED = 9, plane = MW * MH;
@@ -874,10 +904,8 @@ document.getElementById('btnTrack').onclick = async () => {
     medianRGBA[p + 3] = 255;
   }
 
-  // PASS 2: Stream exact frames via Mediabunny -> MediaPipe Full (VIDEO) + TrackNetV3 (4-frame batches)
   const totalFrames = Math.max(SEQ, Math.floor((clipEnd - clipStart) * fps));
   const frameTimestamps = Array.from({ length: totalFrames }, (_, i) => clipStart + i / fps);
-  // Jump poseClockMs forward by 5s so MediaPipe VIDEO mode resets temporal state cleanly for a new clip
   poseClockMs += 5000;
 
   const rawDetections = [];
@@ -892,7 +920,6 @@ document.getElementById('btnTrack').onclick = async () => {
   const runBatch = async () => {
     const count = batchTimes.length;
     if (count === 0) return;
-    // Pad partial final batch by repeating last frame
     for (let s = count; s < SEQ; s++) {
       if (lastRgba) rgbaToCHW(lastRgba, inputBuffer, 3 + s * 3, isBGR);
     }
@@ -910,8 +937,7 @@ document.getElementById('btnTrack').onclick = async () => {
     doneFrames += count;
     progBar.style.width = `${10 + Math.round((doneFrames / totalFrames) * 84)}%`;
     progTxt.textContent = `Pass 2/3: ${activeDecoder} + TrackNetV3 (${ortBackend}) — frame ${doneFrames} / ${totalFrames}`;
-    batchTimes = [];
-    batchPoses = [];
+    batchTimes = []; batchPoses = [];
     await new Promise(r => setTimeout(r, 0));
   };
 
@@ -923,18 +949,14 @@ document.getElementById('btnTrack').onclick = async () => {
     const slot = batchTimes.length;
     rgbaToCHW(rgba, inputBuffer, 3 + slot * 3, isBGR);
     batchTimes.push(t);
-    // Run MediaPipe Full VIDEO mode on EVERY frame for rock-solid posture tracking
     batchPoses.push(followPlayers ? detectPoseOnWorkCanvas(fps) : []);
 
-    if (batchTimes.length === SEQ) {
-      await runBatch();
-    }
+    if (batchTimes.length === SEQ) await runBatch();
   }
   if (abortFlag) return showStep(2);
   if (batchTimes.length > 0) await runBatch();
 
-  // PASS 3: Robust Parabolic Fitting + 3D Reconstruction
-  progTxt.textContent = "Pass 3/3: Robust parabolic fitting & 3D reconstruction...";
+  progTxt.textContent = "Pass 3/3: Computing FH/BH strokes, speeds & 3D arcs...";
   progBar.style.width = "96%";
   await new Promise(r => setTimeout(r, 20));
   solvePhysics(rawDetections, fps);
@@ -985,6 +1007,38 @@ function fitRobustQuadratic(ts, ys) {
 }
 
 function evalQuad(c, t) { return c[0] + c[1] * t + c[2] * t * t; }
+
+// Classify Forehand (FH) vs Backhand (BH) using MediaPipe posture at hit time + table-side fallback
+function classifyStroke(frameIdx, hitterSide) {
+  // Look 3-6 frames before net crossing (approximate contact window)
+  const hitIdx = Math.max(0, frameIdx - 4);
+  const f = trackFrames[hitIdx];
+  const ball = f?.ball || trackFrames[frameIdx]?.ball;
+
+  if (f && f.poses && f.poses.length > 0 && ball) {
+    const sorted = [...f.poses].sort((a, b) => (a[0]?.x || 0) - (b[0]?.x || 0));
+    const lm = hitterSide === 'P1' ? sorted[0] : sorted[sorted.length - 1];
+    if (lm && lm[11] && lm[12] && lm[15] && lm[16]) {
+      const torsoY = (lm[11].y + lm[12].y) / 2;
+      // Pick whichever wrist is closer to the ball at impact
+      const dL = Math.hypot(lm[15].x - ball.sx, lm[15].y - ball.sy);
+      const dR = Math.hypot(lm[16].x - ball.sx, lm[16].y - ball.sy);
+      const isRightHand = dR <= dL;
+      const wrist = isRightHand ? lm[16] : lm[15];
+      // Side-on view: open-side swing extends below/away from shoulder line; cross-body is BH
+      if (hitterSide === 'P1') {
+        return isRightHand ? (wrist.y >= torsoY - 0.02 ? 'FH' : 'BH') : (wrist.y <= torsoY + 0.02 ? 'FH' : 'BH');
+      } else {
+        return isRightHand ? (wrist.y <= torsoY + 0.02 ? 'FH' : 'BH') : (wrist.y >= torsoY - 0.02 ? 'FH' : 'BH');
+      }
+    }
+  }
+  // Table-width fallback (v coordinate across 0..1)
+  if (ball) {
+    return hitterSide === 'P1' ? (ball.v >= 0.48 ? 'FH' : 'BH') : (ball.v <= 0.52 ? 'FH' : 'BH');
+  }
+  return 'FH';
+}
 
 function solvePhysics(raw, fps) {
   const pureParabola = document.getElementById('smoothMode').value === 'parabola';
@@ -1067,8 +1121,7 @@ function solvePhysics(raw, fps) {
       const existing = trackFrames[k].ball;
 
       if (cx && cy) {
-        const px = evalQuad(cx, tau);
-        const py = evalQuad(cy, tau);
+        const px = evalQuad(cx, tau), py = evalQuad(cy, tau);
         if (existing) {
           const w = pureParabola ? 1.0 : 0.78;
           existing.sx = existing.x * (1 - w) + px * w;
@@ -1123,6 +1176,11 @@ function solvePhysics(raw, fps) {
   let lastSide = null, lastShotT = -10, lastBounceT = -10;
   let peakSpd = 0, firstBallT = null, lastBallT = null;
 
+  const pStats = {
+    P1: { total: 0, fh: 0, bh: 0, speeds: [] },
+    P2: { total: 0, fh: 0, bh: 0, speeds: [] }
+  };
+
   for (let k = 0; k < trackFrames.length; k++) {
     const b = trackFrames[k].ball;
     if (!b) continue;
@@ -1142,7 +1200,13 @@ function solvePhysics(raw, fps) {
     const side = b.u < 0.47 ? 'P1' : (b.u > 0.53 ? 'P2' : null);
     if (side) {
       if (lastSide && side !== lastSide && t - lastShotT > 0.30) {
-        shots.push({ t, side: lastSide, speed: Math.round(b.speed), x: b.sx, y: b.sy });
+        const stroke = classifyStroke(k, lastSide);
+        const spd = Math.round(b.speed);
+        shots.push({ t, side: lastSide, stroke, speed: spd, x: b.sx, y: b.sy });
+        const ps = pStats[lastSide];
+        ps.total++;
+        if (stroke === 'FH') ps.fh++; else ps.bh++;
+        if (spd > 3) ps.speeds.push(spd);
         lastShotT = t;
       }
       lastSide = side;
@@ -1169,6 +1233,19 @@ function solvePhysics(raw, fps) {
     ? `${(lastBallT - firstBallT).toFixed(1)}<span class="stat-unit">s</span>` : `0.0<span class="stat-unit">s</span>`;
   document.getElementById('stPeak').innerHTML = `${Math.round(peakSpd)} <span class="stat-unit">km/h</span>`;
   document.getElementById('stBounces').textContent = bounces.length;
+
+  // Populate Player FH / BH & Speed Table
+  ['P1', 'P2'].forEach((id) => {
+    const pre = id.toLowerCase();
+    const ps = pStats[id];
+    const avg = ps.speeds.length ? Math.round(ps.speeds.reduce((a, b) => a + b, 0) / ps.speeds.length) : 0;
+    const peak = ps.speeds.length ? Math.max(...ps.speeds) : 0;
+    document.getElementById(`${pre}Total`).textContent = ps.total;
+    document.getElementById(`${pre}FH`).textContent = ps.fh;
+    document.getElementById(`${pre}BH`).textContent = ps.bh;
+    document.getElementById(`${pre}Avg`).textContent = `${avg} km/h`;
+    document.getElementById(`${pre}Peak`).textContent = `${peak} km/h`;
+  });
 }
 
 // STEP 4: INTERACTIVE REVIEW
@@ -1198,8 +1275,29 @@ function speedCol(kmh) {
 
 function ballXY(b) { return layers.smooth ? { x: b.sx, y: b.sy } : { x: b.x, y: b.y }; }
 
-function drawFlowingTrail(ctx, idx, W, Hh) {
-  const trailLen = 20, start = Math.max(0, idx - trailLen);
+// Discrete Fading Yellow Ghost Dots (AlchemistAI breadcrumb style)
+function drawGhostDotsTrail(ctx, idx, W, Hh) {
+  const trailLen = 16;
+  const start = Math.max(0, idx - trailLen);
+  ctx.save();
+  for (let k = start; k < idx; k++) {
+    const b = trackFrames[k].ball;
+    if (!b) continue;
+    const p = ballXY(b);
+    const frac = (k - start + 1) / trailLen; // 0 -> 1 toward current frame
+    const r = 2.0 + frac * 3.0;
+    ctx.globalAlpha = Math.pow(frac, 1.35) * 0.88;
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.arc(p.x * W, p.y * Hh, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Optional Ribbon Trail (off by default, toggleable via chip)
+function drawFlowingRibbon(ctx, idx, W, Hh) {
+  const trailLen = 18, start = Math.max(0, idx - trailLen);
   const pts = [];
   for (let k = start; k <= idx; k++) {
     const b = trackFrames[k].ball;
@@ -1211,7 +1309,6 @@ function drawFlowingTrail(ctx, idx, W, Hh) {
     }
     pts.push({ x: p.x * W, y: p.y * Hh, nx: p.x, ny: p.y, speed: b.speed, frac: (k - start) / trailLen });
   }
-
   ctx.save();
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   let chunk = [];
@@ -1221,18 +1318,9 @@ function drawFlowingTrail(ctx, idx, W, Hh) {
       const p0 = arr[Math.max(0, i - 2)], p1 = arr[i - 1], p2 = arr[i];
       const mx1 = (p0.x + p1.x) / 2, my1 = (p0.y + p1.y) / 2;
       const mx2 = (p1.x + p2.x) / 2, my2 = (p1.y + p2.y) / 2;
-      const col = speedCol(p2.speed);
-      const alpha = Math.pow(p2.frac, 1.3);
-      const width = 2 + p2.frac * 5.5;
-
-      ctx.strokeStyle = col;
-      ctx.globalAlpha = alpha * 0.28; ctx.lineWidth = width + 7;
-      ctx.beginPath();
-      ctx.moveTo(i === 1 ? p1.x : mx1, i === 1 ? p1.y : my1);
-      ctx.quadraticCurveTo(p1.x, p1.y, i === arr.length - 1 ? p2.x : mx2, i === arr.length - 1 ? p2.y : my2);
-      ctx.stroke();
-
-      ctx.globalAlpha = alpha * 0.96; ctx.lineWidth = width;
+      ctx.strokeStyle = speedCol(p2.speed);
+      ctx.globalAlpha = Math.pow(p2.frac, 1.3) * 0.8;
+      ctx.lineWidth = 1.8 + p2.frac * 4;
       ctx.beginPath();
       ctx.moveTo(i === 1 ? p1.x : mx1, i === 1 ? p1.y : my1);
       ctx.quadraticCurveTo(p1.x, p1.y, i === arr.length - 1 ? p2.x : mx2, i === arr.length - 1 ? p2.y : my2);
@@ -1255,12 +1343,8 @@ function drawWatermark(ctx, W, Hh) {
   const x = W - tw - Math.round(W * 0.02);
   const y = Hh - th - Math.round(Hh * 0.03);
   ctx.fillStyle = 'rgba(7, 9, 15, 0.62)';
-  ctx.beginPath();
-  ctx.roundRect(x, y, tw, th, 8);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(x, y, tw, th, 8); ctx.fill();
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)'; ctx.lineWidth = 1; ctx.stroke();
   ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
   ctx.fillText(label, x + padX, y + th * 0.68);
   ctx.restore();
@@ -1302,9 +1386,7 @@ function renderPlayback() {
       sorted.forEach((lm, pi) => {
         const col = pi === 0 ? '#38bdf8' : '#fb923c';
         pctx.save();
-        pctx.strokeStyle = col;
-        pctx.lineWidth = 2.8;
-        pctx.lineCap = 'round';
+        pctx.strokeStyle = col; pctx.lineWidth = 2.6; pctx.lineCap = 'round';
         POSE_LINKS.forEach(([a, b]) => {
           if (lm[a]?.visibility > 0.45 && lm[b]?.visibility > 0.45) {
             pctx.beginPath(); pctx.moveTo(lm[a].x * W, lm[a].y * Hh); pctx.lineTo(lm[b].x * W, lm[b].y * Hh); pctx.stroke();
@@ -1313,7 +1395,7 @@ function renderPlayback() {
         pctx.fillStyle = '#fff';
         POSE_JOINTS.forEach(j => {
           if (lm[j]?.visibility > 0.45) {
-            pctx.beginPath(); pctx.arc(lm[j].x * W, lm[j].y * Hh, 3.2, 0, Math.PI * 2); pctx.fill();
+            pctx.beginPath(); pctx.arc(lm[j].x * W, lm[j].y * Hh, 3.0, 0, Math.PI * 2); pctx.fill();
             pctx.strokeStyle = col; pctx.lineWidth = 1.5; pctx.stroke();
           }
         });
@@ -1321,29 +1403,31 @@ function renderPlayback() {
       });
     }
 
-    if (layers.ball && idx >= 0) {
-      drawFlowingTrail(pctx, idx, W, Hh);
-      if (frame?.ball) {
-        const b = frame.ball, bp = ballXY(b);
-        const bx = bp.x * W, by = bp.y * Hh, col = speedCol(b.speed);
-        pctx.save();
-        pctx.shadowColor = col; pctx.shadowBlur = 16;
-        pctx.strokeStyle = col; pctx.lineWidth = 3;
-        if (b.interp) pctx.setLineDash([4, 3]);
-        pctx.beginPath(); pctx.arc(bx, by, 13, 0, Math.PI * 2); pctx.stroke();
-        pctx.setLineDash([]); pctx.shadowBlur = 0;
+    if (idx >= 0) {
+      if (layers.ribbon) drawFlowingRibbon(pctx, idx, W, Hh);
+      if (layers.ball) drawGhostDotsTrail(pctx, idx, W, Hh);
 
-        pctx.fillStyle = '#fff';
+      if ((layers.ball || layers.ribbon) && frame?.ball) {
+        const b = frame.ball, bp = ballXY(b);
+        const bx = bp.x * W, by = bp.y * Hh;
+        pctx.save();
+        pctx.shadowColor = '#facc15'; pctx.shadowBlur = 12;
+        pctx.fillStyle = '#fde047';
         pctx.beginPath(); pctx.arc(bx, by, 5.5, 0, Math.PI * 2); pctx.fill();
-        pctx.strokeStyle = col; pctx.lineWidth = 2; pctx.stroke();
+        pctx.shadowBlur = 0;
+        pctx.strokeStyle = '#ffffff'; pctx.lineWidth = 1.8;
+        if (b.interp) pctx.setLineDash([3, 2]);
+        pctx.stroke();
+        pctx.setLineDash([]);
 
         if (layers.speeds && b.speed >= 8) {
           const txt = `${Math.round(b.speed)} km/h`;
           pctx.font = '800 13px system-ui';
           const tw = pctx.measureText(txt).width + 12;
-          pctx.fillStyle = 'rgba(7, 9, 15, 0.86)';
-          pctx.beginPath(); pctx.roundRect(bx - tw / 2, by - 36, tw, 20, 6); pctx.fill();
-          pctx.fillStyle = col; pctx.fillText(txt, bx - tw / 2 + 6, by - 22);
+          pctx.fillStyle = 'rgba(7, 9, 15, 0.84)';
+          pctx.beginPath(); pctx.roundRect(bx - tw / 2, by - 32, tw, 20, 6); pctx.fill();
+          pctx.fillStyle = speedCol(b.speed);
+          pctx.fillText(txt, bx - tw / 2 + 6, by - 18);
         }
         pctx.restore();
       }
@@ -1429,10 +1513,7 @@ function drawLandingSpots(curT = clipEnd) {
 function proj3D(x, y, z) {
   const cosY = Math.cos(yaw3D), sinY = Math.sin(yaw3D);
   const cosP = Math.cos(pitch3D), sinP = Math.sin(pitch3D);
-
-  const camX = dist3D * cosP * cosY;
-  const camY = dist3D * cosP * sinY;
-  const camZ = dist3D * sinP;
+  const camX = dist3D * cosP * cosY, camY = dist3D * cosP * sinY, camZ = dist3D * sinP;
 
   let fx = -camX, fy = -camY, fz = 0.12 - camZ;
   const fl = Math.hypot(fx, fy, fz) || 1;
@@ -1442,21 +1523,14 @@ function proj3D(x, y, z) {
   const rl = Math.hypot(rx, ry, rz) || 1;
   rx /= rl; ry /= rl; rz /= rl;
 
-  const ux = ry * fz - rz * fy;
-  const uy = rz * fx - rx * fz;
-  const uz = rx * fy - ry * fx;
-
+  const ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;
   const dx = x - camX, dy = y - camY, dz = z - camZ;
   const cx = dx * rx + dy * ry + dz * rz;
   const cy = dx * ux + dy * uy + dz * uz;
   const cz = Math.max(0.4, dx * fx + dy * fy + dz * fz);
 
   const fov = Math.min(replay3d.width, replay3d.height) * 1.45;
-  return {
-    x: replay3d.width * 0.5 + (cx / cz) * fov,
-    y: replay3d.height * 0.54 - (cy / cz) * fov,
-    d: cz
-  };
+  return { x: replay3d.width * 0.5 + (cx / cz) * fov, y: replay3d.height * 0.54 - (cy / cz) * fov, d: cz };
 }
 
 function drawPoly3D(pts, fill, stroke, lw = 1.5) {
@@ -1478,8 +1552,7 @@ function draw3DReplay(curT = clipStart) {
   if (document.getElementById('view3D').style.display === 'none') return;
   r3ctx.clearRect(0, 0, replay3d.width, replay3d.height);
 
-  const floorZ = -0.76, thickZ = -0.06;
-  const L = 1.37, W = 0.7625;
+  const floorZ = -0.76, thickZ = -0.06, L = 1.37, W = 0.7625;
 
   for (let gx = -2.0; gx <= 2.01; gx += 0.5) drawLine3D([gx, -1.4, floorZ], [gx, 1.4, floorZ], 'rgba(148,163,184,0.08)', 1);
   for (let gy = -1.4; gy <= 1.41; gy += 0.46) drawLine3D([-2.0, gy, floorZ], [2.0, gy, floorZ], 'rgba(148,163,184,0.08)', 1);
@@ -1531,28 +1604,24 @@ function draw3DReplay(curT = clipStart) {
     r3ctx.beginPath(); r3ctx.arc(bp.x, bp.y, 2.5, 0, Math.PI * 2); r3ctx.fill();
   });
 
-  r3ctx.lineCap = 'round';
-  for (let i = 1; i < trackFrames.length; i++) {
-    const a = trackFrames[i - 1].ball, b = trackFrames[i].ball;
-    if (!a || !b || Math.hypot(b.u - a.u, b.v - a.v) > 0.30) continue;
+  // 3D Ghost-dot breadcrumbs + ground shadow
+  for (let i = 0; i < trackFrames.length; i++) {
+    const b = trackFrames[i].ball;
+    if (!b) continue;
     const isPast = trackFrames[i].t <= curT;
-
+    const bx = (b.u - 0.5) * 2.74, by = (b.v - 0.5) * 1.525;
+    const p = proj3D(bx, by, b.z);
     if (isPast) {
-      drawLine3D([(a.u - 0.5) * 2.74, (a.v - 0.5) * 1.525, 0.002], [(b.u - 0.5) * 2.74, (b.v - 0.5) * 1.525, 0.002], 'rgba(0,0,0,0.42)', 2.2);
-    }
-
-    const p1 = proj3D((a.u - 0.5) * 2.74, (a.v - 0.5) * 1.525, a.z);
-    const p2 = proj3D((b.u - 0.5) * 2.74, (b.v - 0.5) * 1.525, b.z);
-    const col = speedCol(b.speed);
-
-    if (isPast) {
-      r3ctx.strokeStyle = col; r3ctx.globalAlpha = 0.25; r3ctx.lineWidth = 8;
-      r3ctx.beginPath(); r3ctx.moveTo(p1.x, p1.y); r3ctx.lineTo(p2.x, p2.y); r3ctx.stroke();
-      r3ctx.globalAlpha = 1; r3ctx.lineWidth = 3.2;
-      r3ctx.beginPath(); r3ctx.moveTo(p1.x, p1.y); r3ctx.lineTo(p2.x, p2.y); r3ctx.stroke();
+      const sh = proj3D(bx, by, 0.002);
+      r3ctx.fillStyle = 'rgba(0,0,0,0.38)';
+      r3ctx.beginPath(); r3ctx.arc(sh.x, sh.y, 2.2, 0, Math.PI * 2); r3ctx.fill();
+      r3ctx.fillStyle = speedCol(b.speed);
+      r3ctx.globalAlpha = 0.85;
+      r3ctx.beginPath(); r3ctx.arc(p.x, p.y, 3.0, 0, Math.PI * 2); r3ctx.fill();
+      r3ctx.globalAlpha = 1;
     } else {
-      r3ctx.strokeStyle = 'rgba(148,163,184,0.22)'; r3ctx.lineWidth = 1.5;
-      r3ctx.beginPath(); r3ctx.moveTo(p1.x, p1.y); r3ctx.lineTo(p2.x, p2.y); r3ctx.stroke();
+      r3ctx.fillStyle = 'rgba(148,163,184,0.28)';
+      r3ctx.beginPath(); r3ctx.arc(p.x, p.y, 1.8, 0, Math.PI * 2); r3ctx.fill();
     }
   }
 
@@ -1572,9 +1641,9 @@ function draw3DReplay(curT = clipStart) {
 
     r3ctx.save();
     r3ctx.shadowColor = '#facc15'; r3ctx.shadowBlur = 12;
-    r3ctx.fillStyle = '#fff';
-    r3ctx.beginPath(); r3ctx.arc(bp.x, bp.y, 6.5, 0, Math.PI * 2); r3ctx.fill();
-    r3ctx.strokeStyle = '#facc15'; r3ctx.lineWidth = 2; r3ctx.stroke();
+    r3ctx.fillStyle = '#fde047';
+    r3ctx.beginPath(); r3ctx.arc(bp.x, bp.y, 6.2, 0, Math.PI * 2); r3ctx.fill();
+    r3ctx.strokeStyle = '#fff'; r3ctx.lineWidth = 1.8; r3ctx.stroke();
     r3ctx.restore();
   }
 }
