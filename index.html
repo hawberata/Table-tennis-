@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 <title>Table Tennis Tracker — TrackNetV3 ONNX + MediaPipe</title>
-<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.webgpu.min.js"></script>
 <style>
   :root {
     --bg: #0a0c10;
@@ -300,23 +300,25 @@ async function createOnnxSession(arrayBuffer) {
   onnxBadge.textContent = "ONNX: Loading...";
   document.getElementById('modelStatus').textContent = "Initializing TrackNetV3...";
   const bytes = new Uint8Array(arrayBuffer);
+  let gpuErrMsg = "";
+
   try {
-    if (navigator.gpu) {
-      ortSession = await ort.InferenceSession.create(bytes, { executionProviders: ['webgpu'] });
-      ortBackend = "WebGPU";
-    } else {
-      throw new Error("No WebGPU");
-    }
-  } catch {
+    if (!navigator.gpu) throw new Error("navigator.gpu not available in this browser");
+    ortSession = await ort.InferenceSession.create(bytes, { executionProviders: ['webgpu'] });
+    ortBackend = "WebGPU";
+  } catch (err) {
+    console.warn("WebGPU failed:", err);
+    gpuErrMsg = err?.message || String(err);
     ortSession = await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] });
     ortBackend = "WASM";
   }
+
   onnxBadge.textContent = `TrackNetV3 Ready (${ortBackend})`;
   onnxBadge.className = "badge ready";
   document.getElementById('modelStatus').textContent = `✓ tracknetv3.onnx loaded (${ortBackend})`;
   document.getElementById('modelSub').textContent = ortBackend === "WebGPU"
     ? "GPU acceleration active! Choose a video clip below."
-    : "Running on CPU (WASM). Host on GitHub Pages (HTTPS) to unlock fast WebGPU.";
+    : `WebGPU unavailable (${gpuErrMsg}) — using CPU (WASM).`;
 }
 
 (async function tryAutoLoadOnnx() {
@@ -729,7 +731,6 @@ function solvePhysics(raw, fps) {
     const b = trackFrames[k].ball;
     if (!b) continue;
     const pt = projectPt(H, b.x, b.y);
-    // Reject false detections far outside the table / playing area (banners, crowd, lights)
     if (pt.u < -0.55 || pt.u > 1.55 || pt.v < -0.45 || pt.v > 1.45) {
       trackFrames[k].ball = null;
       continue;
