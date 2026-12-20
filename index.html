@@ -358,7 +358,7 @@
   <!-- STEP 1 -->
   <section id="step1" class="step active">
     <h1>Analyze your rally in 3D.</h1>
-    <p class="sub">Developed by <b>Hawber Ata</b> · Smart <b>TrackNetV3</b> + <b>RacketPose</b> WebGPU AI, <b>3D WorldPose</b> FH/BH detection, <b>Mediabunny</b> MP4 export, and <b>Wide-Angle Live Camera</b>.</p>
+    <p class="sub">Developed by <b>Hawber Ata</b> · Fast sequential <b>TrackNetV3</b> + hit-frame <b>RacketPose</b> WebGPU AI, <b>3D WorldPose</b> FH/BH detection, and <b>MP4 + Audio</b> export.</p>
 
     <div class="model-box">
       <div style="flex:1; min-width:220px;">
@@ -373,7 +373,7 @@
     <div class="model-box">
       <div style="flex:1; min-width:220px;">
         <div class="model-title" id="batModelStatus">Bat Model: Downloading &amp; caching from Hugging Face...</div>
-        <div class="model-sub" id="batModelSub">racket_det_fp16.onnx (~50 MB) · Smart hit-zone mode for 2× faster tracking.</div>
+        <div class="model-sub" id="batModelSub">racket_det_fp16.onnx (~50 MB) · Runs only on contact frames for ~3× faster tracking.</div>
         <div class="mini-bar" id="batBarWrap"><div class="mini-bar-fill" id="batBarFill"></div></div>
       </div>
       <div style="display:flex; gap:6px;">
@@ -387,7 +387,7 @@
       <label class="dropzone" id="dropzone" for="fileInput">
         <div class="drop-icon">🎬</div>
         <div class="drop-title">Upload Video Clip</div>
-        <div class="drop-note">Pick an MP4 or MOV from your gallery for full 3D, Match &amp; MP4 export.</div>
+        <div class="drop-note">Pick an MP4 or MOV from your gallery for full 3D, Match &amp; MP4+Audio export.</div>
         <div class="privacy">🔒 100% on-device</div>
       </label>
 
@@ -530,8 +530,8 @@
         </div>
       </div>
       <div class="check-row">
-        <label><input type="checkbox" id="chkPlayers" checked /> Track Players (3D WorldPose)</label>
-        <label><input type="checkbox" id="chkBats" checked /> Smart Bat AI (Hit-Zone Fast)</label>
+        <label><input type="checkbox" id="chkPlayers" checked /> Track Players (Every 3rd Frame · Fast)</label>
+        <label><input type="checkbox" id="chkBats" checked /> Hit-Frame Bat AI (Contact Only · Fast)</label>
       </div>
     </div>
 
@@ -778,10 +778,6 @@ const BW = 640, BH = 640;
 const batCanvas = document.createElement('canvas');
 batCanvas.width = BW; batCanvas.height = BH;
 const bctx = batCanvas.getContext('2d', { willReadFrequently: true });
-
-const tmpSnapCanvas = document.createElement('canvas');
-tmpSnapCanvas.width = MW; tmpSnapCanvas.height = MH;
-const tsctx = tmpSnapCanvas.getContext('2d');
 
 let ortSession = null, ortBackend = "WASM";
 let batSession = null, batBackend = "WASM";
@@ -1052,7 +1048,6 @@ let dragIdx = -1, liveDragIdx = -1, H = null, Hinv = null, abortFlag = false;
 let trackFrames = [], bounces = [], shots = [];
 let clipStart = 0, clipEnd = 6, lastProcFps = 24;
 
-// Default: Exact AI ghost dots (smooth=false) for dead-on ball location
 const layers = { ball: true, ribbon: false, smooth: false, bats: true, players: true, table: true, speeds: true, closeup: false };
 let playRate = 1.0, playLoopId = null;
 let yaw3D = 0.62, pitch3D = 0.44, dist3D = 4.6, drag3D = null;
@@ -1539,7 +1534,7 @@ document.getElementById('btnResetDots').onclick = () => { corners = [{ x: 0.28, 
 document.getElementById('btnOtherClip1').onclick = () => showStep(1);
 document.getElementById('startSec').onchange = async (e) => { await seekTo(parseFloat(e.target.value) || 0); drawCalib(); };
 
-// STEP 3: TRACKNET V3 + SMART HIT-ZONE BAT AI + 3D WORLDPOSE
+// STEP 3: SEQUENTIAL MEDIABUNNY + TRACKNET V3 + 1/3-RATE MEDIAPIPE + HIT-FRAME-ONLY BAT AI
 document.getElementById('btnStop').onclick = () => { abortFlag = true; };
 
 function rgbaToCHW(rgba, dst, channelOffset, isBGR) {
@@ -1592,10 +1587,9 @@ function boxIoU(a, b) {
   return inter / (areaA + areaB - inter + 1e-6);
 }
 
-async function detectBatsFromImageData(imgData) {
+async function detectBatsOnWorkCanvas() {
   if (!batSession) return [];
-  tsctx.putImageData(imgData, 0, 0);
-  bctx.drawImage(tmpSnapCanvas, 0, 0, BW, BH);
+  bctx.drawImage(workCanvas, 0, 0, BW, BH);
   const rgba = bctx.getImageData(0, 0, BW, BH).data;
   const plane = BW * BH;
   for (let i = 0, p = 0; i < plane; i++, p += 4) {
@@ -1629,6 +1623,50 @@ async function detectBatsFromImageData(imgData) {
   return kept;
 }
 
+// Fast Sequential Mediabunny Streamer (no repeated seeking!)
+async function* streamFramesSequentially(startSec, endSec, targetFps) {
+  if (mediabunny && currentVideoFile) {
+    let mbInput = null;
+    try {
+      const { Input, BlobSource, CanvasSink, ALL_FORMATS } = mediabunny;
+      mbInput = new Input({ source: new BlobSource(currentVideoFile), formats: ALL_FORMATS });
+      const videoTrack = await mbInput.getPrimaryVideoTrack();
+      if (videoTrack && (await videoTrack.canDecode())) {
+        const sink = new CanvasSink(videoTrack, { width: MW, height: MH });
+        if (typeof sink.canvases === 'function') {
+          const minStep = (1 / targetFps) * 0.92;
+          let nextT = startSec;
+          let yielded = 0;
+          for await (const wrapped of sink.canvases(startSec, endSec)) {
+            if (abortFlag) break;
+            if (!wrapped || !wrapped.canvas) continue;
+            const t = typeof wrapped.timestamp === 'number' ? wrapped.timestamp : nextT;
+            if (t < nextT - 0.002) continue;
+            wctx.drawImage(wrapped.canvas, 0, 0, MW, MH);
+            yield { t, mode: "Mediabunny Seq" };
+            yielded++;
+            nextT = t + minStep;
+          }
+          mbInput.dispose?.();
+          if (yielded > 0) return;
+        }
+      }
+      mbInput.dispose?.();
+    } catch { mbInput?.dispose?.(); }
+  }
+
+  // Fallback: HTML5 <video> seeking
+  const total = Math.max(SEQ, Math.floor((endSec - startSec) * targetFps));
+  for (let i = 0; i < total; i++) {
+    if (abortFlag) break;
+    const t = startSec + i / targetFps;
+    await seekTo(t);
+    wctx.drawImage(video, 0, 0, MW, MH);
+    yield { t, mode: "HTML5" };
+  }
+}
+
+// Targeted timestamp fetcher (used only for 9 median frames & ~6-12 hit frames)
 async function* streamFramesAtTimestamps(timestamps) {
   if (mediabunny && currentVideoFile) {
     let mbInput = null;
@@ -1665,10 +1703,10 @@ async function* streamFramesAtTimestamps(timestamps) {
   }
 }
 
-function detectPoseOnWorkCanvas(fps) {
+function detectPoseOnWorkCanvas(stepMs) {
   if (!poseLandmarker) return { landmarks: [], worldLandmarks: [] };
   try {
-    poseClockMs += Math.max(1, Math.round(1000 / fps));
+    poseClockMs += Math.max(1, Math.round(stepMs));
     const res = poseMode === "VIDEO"
       ? poseLandmarker.detectForVideo(workCanvas, poseClockMs)
       : poseLandmarker.detect(workCanvas);
@@ -1696,13 +1734,13 @@ document.getElementById('btnTrack').onclick = async () => {
   const followPlayers = document.getElementById('chkPlayers').checked;
   const followBats = document.getElementById('chkBats').checked && !!batSession;
 
-  // Sync smooth toggle with Step 2 preference
   const wantParabola = document.getElementById('smoothMode').value === 'parabola';
   layers.smooth = wantParabola;
   document.querySelector('[data-layer="smooth"]')?.classList.toggle('on', wantParabola);
 
-  progTxt.textContent = "Pass 1/3: Building median background (WebCodecs)...";
-  progBar.style.width = "6%";
+  // PASS 1: Median Background (9 frames)
+  progTxt.textContent = "Pass 1/4: Building median background...";
+  progBar.style.width = "5%";
   const N_MED = 9, plane = MW * MH;
   const medTs = Array.from({ length: N_MED }, (_, i) => clipStart + (clipEnd - clipStart) * (i / (N_MED - 1)));
   const bgSamples = [];
@@ -1724,8 +1762,8 @@ document.getElementById('btnTrack').onclick = async () => {
     medianRGBA[p + 3] = 255;
   }
 
-  const totalFrames = Math.max(SEQ, Math.floor((clipEnd - clipStart) * fps));
-  const frameTimestamps = Array.from({ length: totalFrames }, (_, i) => clipStart + i / fps);
+  // PASS 2: Sequential Mediabunny + TrackNetV3 + 1/3-Rate MediaPipe (NO Bat AI here!)
+  const estTotalFrames = Math.max(SEQ, Math.floor((clipEnd - clipStart) * fps));
   poseClockMs += 5000;
 
   const rawDetections = [];
@@ -1735,8 +1773,9 @@ document.getElementById('btnTrack').onclick = async () => {
   const inputName = ortSession.inputNames[0];
   const outputName = ortSession.outputNames[0];
 
-  let batchTimes = [], batchPoses = [], batchWorldPoses = [], batchImgData = [];
-  let lastBats = [], lastRgba = null, doneFrames = 0, activeDecoder = "HTML5";
+  let batchTimes = [], batchPoses = [], batchWorldPoses = [];
+  let lastPoseRes = { landmarks: [], worldLandmarks: [] };
+  let lastRgba = null, doneFrames = 0, frameIdx = 0, activeDecoder = "HTML5";
 
   const runBatch = async () => {
     const count = batchTimes.length;
@@ -1748,68 +1787,94 @@ document.getElementById('btnTrack').onclick = async () => {
     const results = await ortSession.run({ [inputName]: tensor });
     const outData = results[outputName].data;
 
-    // Smart Bat AI: only run heavy RTMDet-M when ball is in a player hit-zone or every 6th frame
     for (let s = 0; s < count; s++) {
-      const ball = extractBallFromHeatmap(outData, s * plane, confThresh);
-      let bats = lastBats;
-      if (followBats) {
-        const gIdx = doneFrames + s;
-        let inHitZone = (gIdx % 6 === 0);
-        if (ball) {
-          const pt = projectPt(H, ball.x, ball.y);
-          if (pt.u < 0.25 || pt.u > 0.75) inHitZone = true;
-        }
-        if (inHitZone) {
-          bats = await detectBatsFromImageData(batchImgData[s]);
-          lastBats = bats;
-        }
-      } else {
-        bats = [];
-      }
-
       rawDetections.push({
         t: batchTimes[s],
-        ball,
+        ball: extractBallFromHeatmap(outData, s * plane, confThresh),
         poses: batchPoses[s],
         worldPoses: batchWorldPoses[s],
-        bats
+        bats: []
       });
     }
 
     doneFrames += count;
-    progBar.style.width = `${10 + Math.round((doneFrames / totalFrames) * 84)}%`;
-    progTxt.textContent = `Pass 2/3: ${activeDecoder} + Smart AI (${ortBackend}) — frame ${doneFrames} / ${totalFrames}`;
-    batchTimes = []; batchPoses = []; batchWorldPoses = []; batchImgData = [];
+    const pct = Math.min(82, 8 + Math.round((doneFrames / estTotalFrames) * 74));
+    progBar.style.width = `${pct}%`;
+    progTxt.textContent = `Pass 2/4: ${activeDecoder} + TrackNetV3 (${ortBackend}) — frame ${doneFrames} / ~${estTotalFrames}`;
+    batchTimes = []; batchPoses = []; batchWorldPoses = [];
     await new Promise(r => setTimeout(r, 0));
   };
 
-  for await (const { t, mode } of streamFramesAtTimestamps(frameTimestamps)) {
+  for await (const { t, mode } of streamFramesSequentially(clipStart, clipEnd, fps)) {
     if (abortFlag) return showStep(2);
     activeDecoder = mode;
-    const imgData = wctx.getImageData(0, 0, MW, MH);
-    lastRgba = imgData.data;
+    const rgba = wctx.getImageData(0, 0, MW, MH).data;
+    lastRgba = rgba;
     const slot = batchTimes.length;
-    rgbaToCHW(imgData.data, inputBuffer, 3 + slot * 3, isBGR);
+    rgbaToCHW(rgba, inputBuffer, 3 + slot * 3, isBGR);
     batchTimes.push(t);
-    batchImgData.push(imgData);
 
+    // Run MediaPipe Full only every 3rd frame (reuse for the 2 frames in between)
     if (followPlayers) {
-      const pRes = detectPoseOnWorkCanvas(fps);
-      batchPoses.push(pRes.landmarks);
-      batchWorldPoses.push(pRes.worldLandmarks);
+      if (frameIdx % 3 === 0) lastPoseRes = detectPoseOnWorkCanvas((1000 / fps) * 3);
+      batchPoses.push(lastPoseRes.landmarks);
+      batchWorldPoses.push(lastPoseRes.worldLandmarks);
     } else {
       batchPoses.push([]);
       batchWorldPoses.push([]);
     }
+    frameIdx++;
 
     if (batchTimes.length === SEQ) await runBatch();
   }
   if (abortFlag) return showStep(2);
   if (batchTimes.length > 0) await runBatch();
 
-  progTxt.textContent = "Pass 3/3: Computing 3D FH/BH strokes, bounces & speeds...";
+  // PASS 3: Targeted Hit-Frame-Only Bat AI (~4 to 12 frames total!)
+  if (followBats && rawDetections.length > 3) {
+    const hitIdxs = [];
+    const dets = [];
+    for (let k = 0; k < rawDetections.length; k++) {
+      const b = rawDetections[k].ball;
+      if (!b) continue;
+      const pt = projectPt(H, b.x, b.y);
+      if (pt.u >= -0.55 && pt.u <= 1.55 && pt.v >= -0.45 && pt.v <= 1.45) dets.push({ k, x: b.x, u: pt.u, t: rawDetections[k].t });
+    }
+    if (dets.length > 0) hitIdxs.push(dets[0].k); // serve
+    let lastHitT = dets.length ? dets[0].t : -10;
+    for (let i = 2; i < dets.length; i++) {
+      const d0 = dets[i - 2], d1 = dets[i - 1], d2 = dets[i];
+      const vx1 = (d1.x - d0.x) / Math.max(1, d1.k - d0.k);
+      const vx2 = (d2.x - d1.x) / Math.max(1, d2.k - d1.k);
+      if (Math.sign(vx1) !== Math.sign(vx2) && Math.abs(vx1) > 0.006 && Math.abs(vx2) > 0.006 && d1.t - lastHitT > 0.25) {
+        hitIdxs.push(d1.k);
+        lastHitT = d1.t;
+      }
+    }
+    // Cap at 16 contact frames max to guarantee instant speed
+    const uniqueHits = [...new Set(hitIdxs)].slice(0, 16);
+    if (uniqueHits.length > 0) {
+      progTxt.textContent = `Pass 3/4: Bat AI on ${uniqueHits.length} contact frames...`;
+      progBar.style.width = "86%";
+      const hitTs = uniqueHits.map(k => rawDetections[k].t);
+      let hPos = 0;
+      for await (const _f of streamFramesAtTimestamps(hitTs)) {
+        if (abortFlag) return showStep(2);
+        const k = uniqueHits[hPos++];
+        const bats = await detectBatsOnWorkCanvas();
+        // Attach detected bats to contact frame +/- 2 frames for smooth visual overlay
+        for (let dk = -2; dk <= 2; dk++) {
+          if (rawDetections[k + dk]) rawDetections[k + dk].bats = bats;
+        }
+        progBar.style.width = `${86 + Math.round((hPos / uniqueHits.length) * 8)}%`;
+      }
+    }
+  }
+
+  // PASS 4: Physics, Bounces & 3D WorldPose FH/BH
+  progTxt.textContent = "Pass 4/4: Computing 3D FH/BH strokes, bounces & speeds...";
   progBar.style.width = "96%";
-  await new Promise(r => setTimeout(r, 20));
+  await new Promise(r => setTimeout(r, 15));
   solvePhysics(rawDetections, fps);
 
   progBar.style.width = "100%";
@@ -1859,11 +1924,9 @@ function fitRobustQuadratic(ts, ys) {
 
 function evalQuad(c, t) { return c[0] + c[1] * t + c[2] * t * t; }
 
-// 3D WorldLandmarks + Bat-Assisted FH / BH Classification
 function classifyStroke3D(hitIdx, hitterSide) {
-  // Search +/- 3 frames around contact for closest bat-to-ball match
   let bestIdx = hitIdx, bestDist = Infinity, contactBat = null;
-  for (let k = Math.max(0, hitIdx - 3); k <= Math.min(trackFrames.length - 1, hitIdx + 2); k++) {
+  for (let k = Math.max(0, hitIdx - 2); k <= Math.min(trackFrames.length - 1, hitIdx + 2); k++) {
     const f = trackFrames[k];
     if (!f?.ball || !f.bats?.length) continue;
     for (const bat of f.bats) {
@@ -1879,24 +1942,17 @@ function classifyStroke3D(hitIdx, hitterSide) {
   const px = contactBat ? contactBat.cx : ball?.x;
   const py = contactBat ? contactBat.cy : ball?.y;
 
-  // Use 3D worldLandmarks depth (z) relative to torso plane!
   if (f && f.poses?.length > 0 && f.worldPoses?.length > 0 && px !== undefined) {
-    // Pair 2D poses with 3D worldPoses sorted left-to-right
     const paired = f.poses.map((lm, i) => ({ lm, wlm: f.worldPoses[i], cx: lm[0]?.x ?? 0.5 }));
     paired.sort((a, b) => a.cx - b.cx);
     const player = hitterSide === 'P1' ? paired[0] : paired[paired.length - 1];
 
     if (player?.lm && player?.wlm && player.wlm[11] && player.wlm[12] && player.wlm[15] && player.wlm[16]) {
-      // Determine hitting hand from 2D wrist proximity to bat/ball
       const dL = Math.hypot(player.lm[15].x - px, player.lm[15].y - py);
       const dR = Math.hypot(player.lm[16].x - px, player.lm[16].y - py);
       const isRightHand = dR <= dL;
       const wWrist = isRightHand ? player.wlm[16] : player.wlm[15];
       const torsoZ = (player.wlm[11].z + player.wlm[12].z) / 2;
-
-      // Side-on camera: negative z = closer to camera (near side), positive z = farther (far side)
-      // P1 (Left, facing Right): Right-hand FH is on near side (z < torsoZ); Left-hand FH is far side (z > torsoZ)
-      // P2 (Right, facing Left): Right-hand FH is on far side (z > torsoZ); Left-hand FH is near side (z < torsoZ)
       const isNearSide = wWrist.z < torsoZ;
       if (hitterSide === 'P1') {
         return isRightHand ? (isNearSide ? 'FH' : 'BH') : (isNearSide ? 'BH' : 'FH');
@@ -1905,11 +1961,7 @@ function classifyStroke3D(hitIdx, hitterSide) {
       }
     }
   }
-
-  // Fallback: table-width coordinate v (near side v > 0.5, far side v < 0.5)
-  if (ball) {
-    return hitterSide === 'P1' ? (ball.v >= 0.5 ? 'FH' : 'BH') : (ball.v <= 0.5 ? 'FH' : 'BH');
-  }
+  if (ball) return hitterSide === 'P1' ? (ball.v >= 0.5 ? 'FH' : 'BH') : (ball.v <= 0.5 ? 'FH' : 'BH');
   return 'FH';
 }
 
@@ -1926,7 +1978,6 @@ function solvePhysics(raw, fps) {
   const tableBotY = Math.max(...corners.map(c => c.y));
   const tableH = Math.max(0.05, tableBotY - tableTopY);
 
-  // 1. Out-of-bounds noise filter
   for (let k = 0; k < trackFrames.length; k++) {
     const b = trackFrames[k].ball;
     if (!b) continue;
@@ -1935,7 +1986,6 @@ function solvePhysics(raw, fps) {
     else { b.u = pt.u; b.v = pt.v; }
   }
 
-  // 2. Remove isolated 1-frame teleport glitches
   for (let k = 1; k < trackFrames.length - 1; k++) {
     const b = trackFrames[k].ball;
     if (!b) continue;
@@ -1945,7 +1995,6 @@ function solvePhysics(raw, fps) {
     if (farPrev && farNext) trackFrames[k].ball = null;
   }
 
-  // 3. RAW-FIRST Bounce Detection & Segment Splitting (before parabolic smoothing!)
   const detectedIndices = [];
   for (let k = 0; k < trackFrames.length; k++) if (trackFrames[k].ball) detectedIndices.push(k);
 
@@ -1977,9 +2026,7 @@ function solvePhysics(raw, fps) {
       const xFlip = (Math.sign(vx1) !== Math.sign(vx2) && Math.abs(vx1) > 0.007 && Math.abs(vx2) > 0.007);
       const bounceFlip = (vy1 > 0.004 && vy2 < -0.0025);
 
-      if (xFlip) {
-        hitCandidates.push({ k: prevK, side: prevB.u < 0.5 ? 'P1' : 'P2' });
-      }
+      if (xFlip) hitCandidates.push({ k: prevK, side: prevB.u < 0.5 ? 'P1' : 'P2' });
       if (bounceFlip && trackFrames[prevK].t - lastRawBounceT > 0.20) {
         if (prevB.u >= -0.02 && prevB.u <= 1.02 && prevB.v >= -0.02 && prevB.v <= 1.02) {
           bounces.push({
@@ -2002,7 +2049,6 @@ function solvePhysics(raw, fps) {
   }
   if (curSeg.length > 0) segments.push(curSeg);
 
-  // 4. Fit clean parabolas between confirmed hits/bounces & fill missed gaps
   segments.forEach((seg, segId) => {
     const kStart = seg[0], kEnd = seg[seg.length - 1];
     const t0 = trackFrames[kStart].t;
@@ -2019,11 +2065,8 @@ function solvePhysics(raw, fps) {
 
       if (cx && cy) {
         const px = evalQuad(cx, tau), py = evalQuad(cy, tau);
-        if (existing) {
-          existing.sx = px; existing.sy = py; existing.segId = segId;
-        } else {
-          trackFrames[k].ball = { x: px, y: py, sx: px, sy: py, interp: true, speed: 0, segId };
-        }
+        if (existing) { existing.sx = px; existing.sy = py; existing.segId = segId; }
+        else trackFrames[k].ball = { x: px, y: py, sx: px, sy: py, interp: true, speed: 0, segId };
       } else if (existing) {
         existing.sx = existing.x; existing.sy = existing.y; existing.segId = segId;
       } else {
@@ -2037,7 +2080,6 @@ function solvePhysics(raw, fps) {
     }
   });
 
-  // 5. Project ALL points to 3D table space (u, v, z)
   for (let k = 0; k < trackFrames.length; k++) {
     const b = trackFrames[k].ball;
     if (!b) continue;
@@ -2047,7 +2089,6 @@ function solvePhysics(raw, fps) {
     b.z = Math.max(0, Math.min(0.95, ((surf.v - b.sy) / tableH) * 0.45));
   }
 
-  // Smooth 3D height z(t) per flight segment
   segments.forEach((seg) => {
     const kStart = seg[0], kEnd = seg[seg.length - 1];
     if (kEnd - kStart < 4) return;
@@ -2064,9 +2105,7 @@ function solvePhysics(raw, fps) {
     }
   });
 
-  // 6. Compute Speeds & Hit-Reversal / Net-Crossing Shots with 3D FH/BH
   shots = [];
-  const dt = 1 / fps;
   let peakSpd = 0, firstBallT = null, lastBallT = null;
   const pStats = { P1: { total: 0, fh: 0, bh: 0, speeds: [] }, P2: { total: 0, fh: 0, bh: 0, speeds: [] } };
 
@@ -2078,21 +2117,20 @@ function solvePhysics(raw, fps) {
     lastBallT = t;
 
     if (k >= 1 && k < trackFrames.length - 1 && trackFrames[k - 1].ball && trackFrames[k + 1].ball) {
+      const dt2 = Math.max(0.01, trackFrames[k + 1].t - trackFrames[k - 1].t);
       const b1 = trackFrames[k - 1].ball, b2 = trackFrames[k + 1].ball;
       const du = (b2.u - b1.u) * 2.74;
       const dv = (b2.v - b1.v) * 1.525 * 0.65;
-      const kmh = (Math.hypot(du, dv) / (2 * dt)) * 3.6;
+      const kmh = (Math.hypot(du, dv) / dt2) * 3.6;
       b.speed = (kmh > 3 && kmh < 135) ? kmh : 0;
       if (b.speed > peakSpd) peakSpd = b.speed;
     }
   }
 
-  // Register shots from hit-reversals first (catches serves & missed returns too)
   let lastShotT = -10;
   const recordShot = (k, hitterSide) => {
     const f = trackFrames[k];
     if (!f?.ball || f.t - lastShotT < 0.28) return;
-    // Measure outgoing speed 2-3 frames after contact
     const postB = trackFrames[Math.min(trackFrames.length - 1, k + 2)]?.ball || f.ball;
     const spd = Math.round(Math.max(f.ball.speed, postB.speed));
     const stroke = classifyStroke3D(k, hitterSide);
@@ -2104,14 +2142,12 @@ function solvePhysics(raw, fps) {
     lastShotT = f.t;
   };
 
-  // Add first serve if ball starts moving across table
   if (detectedIndices.length > 3) {
     const k0 = detectedIndices[0];
     recordShot(k0, trackFrames[k0].ball.u < 0.5 ? 'P1' : 'P2');
   }
   hitCandidates.forEach(hc => recordShot(hc.k, hc.side));
 
-  // Fallback: if no reversals detected, use net crossings
   if (shots.length <= 1) {
     let lastSide = null;
     for (let k = 0; k < trackFrames.length; k++) {
@@ -2172,9 +2208,12 @@ function setupReview() {
 
 function getFrameAt(t) {
   if (trackFrames.length === 0) return { idx: -1, frame: null };
-  let idx = Math.round((t - clipStart) / ((clipEnd - clipStart) / Math.max(1, trackFrames.length - 1)));
-  idx = Math.max(0, Math.min(trackFrames.length - 1, idx));
-  return { idx, frame: trackFrames[idx] };
+  let lo = 0, hi = trackFrames.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (trackFrames[mid].t < t) lo = mid + 1; else hi = mid;
+  }
+  return { idx: lo, frame: trackFrames[lo] };
 }
 
 function speedCol(kmh) {
@@ -2685,7 +2724,7 @@ document.getElementById('tabSpots').onclick = () => {
 document.getElementById('btnAdjust').onclick = async () => { video.pause(); await seekTo(clipStart); showStep(2); drawCalib(); };
 document.getElementById('btnNewClip').onclick = () => { video.pause(); showStep(1); };
 
-// REAL MP4 EXPORT VIA MEDIABUNNY WEBCODECS (with WebM fallback)
+// REAL MP4 + AUDIO EXPORT VIA MEDIABUNNY WEBCODECS (with WebM fallback)
 document.getElementById('btnSaveVid').onclick = async () => {
   const btn = document.getElementById('btnSaveVid');
   if (isExporting) return;
@@ -2696,11 +2735,11 @@ document.getElementById('btnSaveVid').onclick = async () => {
     mediabunny.Output && mediabunny.Mp4OutputFormat && mediabunny.BufferTarget && mediabunny.CanvasSource;
 
   if (canMp4 && trackFrames.length > 0) {
+    let mbIn = null;
     try {
       btn.textContent = 'Encoding MP4 0%...';
-      const { Output, Mp4OutputFormat, BufferTarget, CanvasSource } = mediabunny;
+      const { Output, Mp4OutputFormat, BufferTarget, CanvasSource, Input, BlobSource, ALL_FORMATS, AudioBufferSink, AudioBufferSource } = mediabunny;
 
-      // Ensure even dimensions required by H.264
       const expCanvas = document.createElement('canvas');
       expCanvas.width = playCanvas.width - (playCanvas.width % 2);
       expCanvas.height = playCanvas.height - (playCanvas.height % 2);
@@ -2710,20 +2749,57 @@ document.getElementById('btnSaveVid').onclick = async () => {
       const output = new Output({ format: new Mp4OutputFormat(), target });
       const videoSource = new CanvasSource(expCanvas, { codec: 'avc', bitrate: 4_500_000 });
       output.addVideoTrack(videoSource);
+
+      // Attach original clip audio if available
+      let audioTrack = null, audioSource = null;
+      if (currentVideoFile && AudioBufferSink && AudioBufferSource && typeof AudioEncoder !== 'undefined') {
+        try {
+          mbIn = new Input({ source: new BlobSource(currentVideoFile), formats: ALL_FORMATS });
+          const at = await mbIn.getPrimaryAudioTrack();
+          if (at && (await at.canDecode())) {
+            audioTrack = at;
+            audioSource = new AudioBufferSource({ codec: 'aac', bitrate: 128_000 });
+            output.addAudioTrack(audioSource);
+          }
+        } catch (aErr) {
+          console.warn("Audio track attach skipped:", aErr);
+          audioTrack = null; audioSource = null;
+        }
+      }
+
       await output.start();
 
-      const dt = 1 / Math.max(10, lastProcFps);
+      // Encode video frames
       for (let i = 0; i < trackFrames.length; i++) {
         const f = trackFrames[i];
+        const ts = Math.max(0, f.t - clipStart);
+        const dt = i + 1 < trackFrames.length
+          ? Math.max(0.01, trackFrames[i + 1].t - f.t)
+          : (1 / Math.max(10, lastProcFps));
         await seekTo(f.t);
         drawFrameToCanvas(ectx, video, f.t, i, f, expCanvas.width, expCanvas.height);
-        await videoSource.add(i * dt, dt);
+        await videoSource.add(ts, dt);
         if (i % 4 === 0) {
-          btn.textContent = `Encoding MP4 ${Math.round(((i + 1) / trackFrames.length) * 100)}%`;
+          btn.textContent = `Encoding MP4 ${Math.round(((i + 1) / trackFrames.length) * 90)}%`;
           await new Promise(r => setTimeout(r, 0));
         }
       }
+
+      // Encode audio segment between clipStart and clipEnd
+      if (audioTrack && audioSource) {
+        btn.textContent = 'Muxing Audio...';
+        try {
+          const aSink = new AudioBufferSink(audioTrack);
+          for await (const wrapped of aSink.buffers(clipStart, clipEnd)) {
+            if (wrapped && wrapped.buffer) await audioSource.add(wrapped.buffer);
+          }
+        } catch (aErr) {
+          console.warn("Audio mux skipped:", aErr);
+        }
+      }
+
       await output.finalize();
+      mbIn?.dispose?.();
 
       const blob = new Blob([target.buffer], { type: 'video/mp4' });
       const a = document.createElement('a');
@@ -2735,6 +2811,7 @@ document.getElementById('btnSaveVid').onclick = async () => {
       isExporting = false;
       return;
     } catch (err) {
+      mbIn?.dispose?.();
       console.warn("Mediabunny MP4 export failed, falling back to WebM:", err);
     }
   }
