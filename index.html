@@ -347,7 +347,7 @@
   <div class="nav">
     <div class="logo">
       <button class="home-btn" id="btnHomeNav" title="Back to Main Menu">← Main</button>
-      <span class="logo-orb"></span>TT VISION PRO · TRACKNET V3
+      <span class="logo-orb"></span>TT VISION PRO · TRACKNET V3 · v6
       <span class="credit-pill">Developed by Hawber Ata</span>
     </div>
     <div class="badges">
@@ -832,6 +832,11 @@ function getServeCounts() {
 }
 
 function syncMatchUI() {
+  queueMicrotask(() => {
+    if (!trackFrames.length || video.readyState < 2) return;
+    const { idx, frame } = getFrameAt(video.currentTime);
+    drawFrameToCanvas(pctx, video, video.currentTime, idx, frame, playCanvas.width, playCanvas.height);
+  });
   matchState.p1Name = (document.getElementById('p1NameIn').value.trim() || 'PLAYER 1').toUpperCase();
   matchState.p2Name = (document.getElementById('p2NameIn').value.trim() || 'PLAYER 2').toUpperCase();
   matchState.firstServer = document.getElementById('firstServer').value;
@@ -1827,7 +1832,10 @@ document.getElementById('btnTrack').onclick = async () => {
 
     // Run MediaPipe Full only every 3rd frame (reuse for the 2 frames in between)
     if (followPlayers) {
-      if (frameIdx % 3 === 0) lastPoseRes = detectPoseOnWorkCanvas((1000 / fps) * 3);
+      if (frameIdx % 3 === 0) {
+        lastPoseRes = detectPoseOnWorkCanvas((1000 / fps) * 3);
+        lastPoseRes.landmarks.forEach(lm => lm.color = torsoColor(lm));
+      }
       batchPoses.push(lastPoseRes.landmarks);
       batchWorldPoses.push(lastPoseRes.worldLandmarks);
     } else {
@@ -1955,9 +1963,8 @@ function classifyStroke3D(hitIdx, hitterSide) {
   const py = contactBat ? contactBat.cy : ball?.y;
 
   if (f && f.poses?.length > 0 && f.worldPoses?.length > 0 && px !== undefined) {
-    const paired = f.poses.map((lm, i) => ({ lm, wlm: f.worldPoses[i], cx: lm[0]?.x ?? 0.5 }));
-    paired.sort((a, b) => a.cx - b.cx);
-    const player = hitterSide === 'P1' ? paired[0] : paired[paired.length - 1];
+    const i = f.poses.findIndex(lm => lm.pid === (hitterSide === 'P1' ? 1 : 2));
+    const player = i >= 0 ? { lm: f.poses[i], wlm: f.worldPoses[i] } : null;
 
     if (player?.lm && player?.wlm && player.wlm[11] && player.wlm[12] && player.wlm[15] && player.wlm[16]) {
       const dL = Math.hypot(player.lm[15].x - px, player.lm[15].y - py);
@@ -2069,6 +2076,47 @@ function addSoundBounces(hits) {
     soundAdded++;
   }
   bounces.sort((a, b) => a.t - b.t);
+}
+
+// Average shirt colour from a few points inside the torso
+function torsoColor(lm) {
+  const sum = [0, 0, 0]; let n = 0;
+  if (![11, 12, 23, 24].every(j => lm[j])) return null;
+  for (const fx of [0.3, 0.5, 0.7]) for (const fy of [0.2, 0.4, 0.6]) {
+    const mix = key => (lm[11][key] * (1 - fx) + lm[12][key] * fx) * (1 - fy) + (lm[23][key] * (1 - fx) + lm[24][key] * fx) * fy;
+    const x = Math.round(mix('x') * MW), y = Math.round(mix('y') * MH);
+    if (x < 0 || y < 0 || x >= MW || y >= MH) continue;
+    const d = wctx.getImageData(x, y, 1, 1).data;
+    sum[0] += d[0]; sum[1] += d[1]; sum[2] += d[2]; n++;
+  }
+  return n ? sum.map(v => v / n) : null;
+}
+
+// Lock Player 1 to the left side of the net and Player 2 to the right side so they never swap
+// even if one player steps out of the video frame.
+function assignPlayers() {
+  const mid = projectPt(Hinv, 0.5, 0.5).u;
+  const p1IsLeft = projectPt(Hinv, 0, 0.5).u <= projectPt(Hinv, 1, 0.5).u;
+  const x = lm => ((lm[23] || lm[0]).x + (lm[24] || lm[0]).x) / 2;
+  const sidePid = lm => ((x(lm) < mid) === p1IsLeft) ? 1 : 2;
+
+  for (const f of trackFrames) {
+    const lefts = [], rights = [];
+    for (const lm of f.poses) {
+      lm.pid = 0;
+      if (sidePid(lm) === 1) lefts.push(lm);
+      else rights.push(lm);
+    }
+    // Keep at most one player per side (closest to the net if a spectator is also detected)
+    if (lefts.length) {
+      lefts.sort((a, b) => Math.abs(x(a) - mid) - Math.abs(x(b) - mid));
+      lefts[0].pid = 1;
+    }
+    if (rights.length) {
+      rights.sort((a, b) => Math.abs(x(a) - mid) - Math.abs(x(b) - mid));
+      rights[0].pid = 2;
+    }
+  }
 }
 
 function solvePhysics(raw, fps) {
@@ -2198,6 +2246,7 @@ function solvePhysics(raw, fps) {
   addSoundBounces(hitCandidates);
   rebuild3D(hitCandidates);
 
+  assignPlayers();
   shots = [];
   let peakSpd = 0, firstBallT = null, lastBallT = null;
   const pStats = { P1: { total: 0, fh: 0, bh: 0, speeds: [] }, P2: { total: 0, fh: 0, bh: 0, speeds: [] } };
@@ -2372,41 +2421,35 @@ function drawFlowingRibbon(ctx, idx, W, Hh) {
 
 function drawMatchVideoOverlays(ctx, W, Hh, frame) {
   ctx.save();
-  const ptNum = Math.max(1, matchState.s1 + matchState.s2);
-  const winName = matchState.lastWinner === 'P1' ? matchState.p1Name : (matchState.lastWinner === 'P2' ? matchState.p2Name : `${matchState.s1}-${matchState.s2}`);
-  const pillTxt = matchState.lastWinner
-    ? `POINT ${ptNum} TO ${winName}  ·  ${shots.length} SHOTS  ·  ${matchState.rallyDur.toFixed(1)} s`
-    : `SCORE ${matchState.s1} - ${matchState.s2}  ·  ${shots.length} SHOTS  ·  ${matchState.rallyDur.toFixed(1)} s`;
-
-  const fs = Math.max(11, Math.round(Hh * 0.026));
+  const fs = Math.max(13, Math.round(Hh * 0.04));
   ctx.font = `800 ${fs}px system-ui, -apple-system, sans-serif`;
-  const padX = Math.round(fs * 0.8);
-  const tw = ctx.measureText(pillTxt).width + padX * 2;
-  const th = Math.round(fs * 1.85);
-  const x = Math.round(W * 0.02), y = Math.round(Hh * 0.03);
-  ctx.fillStyle = 'rgba(7, 9, 15, 0.78)';
-  ctx.beginPath(); ctx.roundRect(x, y, tw, th, 7); ctx.fill();
-  ctx.strokeStyle = 'rgba(248, 250, 252, 0.2)'; ctx.lineWidth = 1; ctx.stroke();
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillText(pillTxt, x + padX, y + th * 0.68);
+  const x = Math.round(W * 0.02), y = Math.round(Hh * 0.03), row = Math.round(fs * 1.7);
+  const names = [matchState.p1Name, matchState.p2Name], scores = [matchState.s1, matchState.s2];
+  const nameW = Math.max(...names.map(n => ctx.measureText(n).width));
+  const boxW = nameW + fs * 4;
+  ctx.fillStyle = 'rgba(7, 9, 15, 0.82)';
+  ctx.beginPath(); ctx.roundRect(x, y, boxW, row * 2, 8); ctx.fill();
+  names.forEach((n, i) => {
+    ctx.fillStyle = i ? '#fb923c' : '#38bdf8';
+    ctx.fillRect(x, y + row * i + 4, 5, row - 8);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(n, x + fs * 0.8, y + row * i + row * 0.7);
+    ctx.textAlign = 'right';
+    ctx.fillText(String(scores[i]), x + boxW - fs * 0.6, y + row * i + row * 0.7);
+    ctx.textAlign = 'left';
+  });
 
-  if (frame && frame.poses && frame.poses.length > 0) {
-    const sorted = [...frame.poses].sort((a, b) => (a[0]?.x || 0) - (b[0]?.x || 0));
-    sorted.forEach((lm, pi) => {
-      const head = lm[0];
-      if (!head || head.visibility < 0.35) return;
-      const name = pi === 0 ? matchState.p1Name : matchState.p2Name;
-      const col = pi === 0 ? '#38bdf8' : '#fb923c';
-      const hx = head.x * W, hy = Math.max(th + 20, head.y * Hh - Hh * 0.08);
-      const nw = ctx.measureText(name).width + 16;
-      const nh = Math.round(fs * 1.6);
-      ctx.fillStyle = 'rgba(7, 9, 15, 0.82)';
-      ctx.beginPath(); ctx.roundRect(hx - nw / 2, hy - nh, nw, nh, 5); ctx.fill();
-      ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillText(name, hx - nw / 2 + 8, hy - nh * 0.28);
-    });
-  }
+  (frame?.poses || []).forEach(lm => {
+    const head = lm[0];
+    if (!lm.pid || !head || head.visibility < 0.35) return;
+    const name = names[lm.pid - 1];
+    const hx = head.x * W, hy = Math.max(row * 2 + 20, head.y * Hh - Hh * 0.08);
+    const nw = ctx.measureText(name).width + 16;
+    ctx.fillStyle = 'rgba(7, 9, 15, 0.82)';
+    ctx.beginPath(); ctx.roundRect(hx - nw / 2, hy - row, nw, row, 5); ctx.fill();
+    ctx.fillStyle = lm.pid === 1 ? '#38bdf8' : '#fb923c';
+    ctx.fillText(name, hx - nw / 2 + 8, hy - row * 0.3);
+  });
   ctx.restore();
 }
 
@@ -2451,8 +2494,8 @@ function drawFrameToCanvas(ctx, sourceEl, t, idx, frame, W, Hh) {
   }
 
   if (layers.players && frame && frame.poses.length > 0) {
-    const sorted = [...frame.poses].sort((a, b) => (a[0]?.x || 0) - (b[0]?.x || 0));
-    sorted.forEach((lm, pi) => {
+    frame.poses.filter(lm => lm.pid).forEach(lm => {
+      const pi = lm.pid - 1;
       const col = pi === 0 ? '#38bdf8' : '#fb923c';
       ctx.save();
       ctx.strokeStyle = col; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
@@ -2523,7 +2566,7 @@ function drawFrameToCanvas(ctx, sourceEl, t, idx, frame, W, Hh) {
   });
 
   ctx.restore();
-  if (uiMode === 'match') drawMatchVideoOverlays(ctx, W, Hh, frame);
+  drawMatchVideoOverlays(ctx, W, Hh, frame);
   drawWatermark(ctx, W, Hh);
 }
 
@@ -2967,6 +3010,7 @@ function buildLayout() {
   grid.after(adv);
 
   const step = $('step4');
+  $('playStage').after(step.querySelector('.mb-controls'));
   const marks = document.createElement('div');
   marks.id = 'marks'; marks.className = 'marks';
   const tabs = document.createElement('div');
