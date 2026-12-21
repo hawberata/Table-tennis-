@@ -632,8 +632,8 @@
     </div>
 
     <div class="row">
-      <button class="chip on" data-layer="ball">🟡 Ghost Dots</button>
-      <button class="chip" data-layer="ribbon">Ribbon Line</button>
+      <button class="chip" data-layer="ball">🟡 Ghost Dots</button>
+      <button class="chip on" data-layer="ribbon">Ribbon Line</button>
       <button class="chip" data-layer="smooth">✨ Parabola Fit</button>
       <button class="chip on" data-layer="bats">🏓 Bats</button>
       <button class="chip on" data-layer="players">Players</button>
@@ -1059,7 +1059,7 @@ let dragIdx = -1, liveDragIdx = -1, H = null, Hinv = null, abortFlag = false;
 let trackFrames = [], bounces = [], shots = [];
 let clipStart = 0, clipEnd = 6, lastProcFps = 24;
 
-const layers = { ball: true, ribbon: false, smooth: false, bats: true, players: true, table: true, speeds: true, closeup: false };
+const layers = { ball: false, ribbon: true, smooth: true, bats: true, players: true, table: true, speeds: true, closeup: false };
 let playRate = 1.0, playLoopId = null;
 let yaw3D = -0.95, pitch3D = 0.44, dist3D = 4.6, drag3D = null;
 
@@ -2007,14 +2007,15 @@ function rebuild3D(hits) {
       const s = trackFrames[k].t - A.t, r = s / T;
       b.u = A.u + (B.u - A.u) * r;
       b.v = A.v + (B.v - A.v) * r;
-      b.z = clamp(A.z + (B.z - A.z) * r + 4.905 * s * (T - s), 0, 1.2);
+      b.z = A.z + (B.z - A.z) * r + 4 * Math.min(0.35, 1.226 * T * T) * r * (1 - r);
+      b.flight = i; b.ok = T <= 0.8;
       b.speed = kmh < 135 ? kmh : 0;
     }
   }
 }
 
 // Sharp clicks (ball on table or bat) from the clip's audio. null = no usable audio.
-let audioClicks = null, soundAdded = 0;
+let audioClicks = null, soundAdded = 0, soundMatched = 0;
 async function findClicks(file, start, end) {
   let ac = null;
   try {
@@ -2030,11 +2031,11 @@ async function findClicks(file, start, end) {
     }
     if (!env.length) return null;
     const sorted = env.map(x => x.e).sort((a, b) => a - b);
-    const thresh = Math.max(0.01, sorted[Math.floor(sorted.length / 2)] * 6);
+    const thresh = Math.max(0.004, sorted[Math.floor(sorted.length / 2)] * 4);
     const out = [];
     for (let i = 1; i < env.length; i++) {
       const c = env[i];
-      if (c.e > thresh && c.e > env[i - 1].e * 2 && (!out.length || c.t - out[out.length - 1] > 0.09)) out.push(c.t);
+      if (c.e > thresh && c.e > env[i - 1].e * 1.6 && (!out.length || c.t - out[out.length - 1] > 0.09)) out.push(c.t);
     }
     return out;
   } catch { return null; }
@@ -2043,18 +2044,28 @@ async function findClicks(file, start, end) {
 
 // Add bounces the video missed: a click while the falling ball is over the table and turning upward
 function addSoundBounces(hits) {
-  soundAdded = 0;
+  soundAdded = 0; soundMatched = 0;
+  const used = new Set();
   for (const tc of audioClicks || []) {
-    let k = -1;
-    trackFrames.forEach((f, i) => { if (k < 0 || Math.abs(f.t - tc) < Math.abs(trackFrames[k].t - tc)) k = i; });
-    const A = trackFrames[k - 2]?.ball, B = trackFrames[k]?.ball, C = trackFrames[k + 2]?.ball;
-    if (!A || !B || !C || Math.abs(trackFrames[k].t - tc) > 0.06) continue;
-    const t = trackFrames[k].t, p = projectPt(H, B.x, B.y);
-    if (p.u < 0 || p.u > 1 || p.v < 0 || p.v > 1) continue;
-    const before = B.y - A.y, after = C.y - B.y;
-    if (before <= 0.003 || after >= before - 0.005) continue;
-    if (bounces.some(b => Math.abs(b.t - t) < 0.18) || hits.some(h => Math.abs(trackFrames[h.k].t - t) < 0.12)) continue;
-    bounces.push({ t, u: p.u, v: p.v, x: B.x, y: B.y, interp: false, side: p.u < 0.5 ? 'P1' : 'P2' });
+    // A bounce the video already found, confirmed by this click
+    const seen = bounces.find(b => !used.has(b) && Math.abs(b.t - tc) < 0.12);
+    if (seen) { used.add(seen); soundMatched++; continue; }
+    // Otherwise look for the lowest turning point within 0.1 s of the click
+    let best = null;
+    for (let k = 1; k < trackFrames.length - 1; k++) {
+      const t = trackFrames[k].t;
+      const A = trackFrames[k - 1].ball, B = trackFrames[k].ball, C = trackFrames[k + 1].ball;
+      if (Math.abs(t - tc) > 0.1 || !A || !B || !C) continue;
+      const before = B.y - A.y, after = C.y - B.y;
+      if (before <= 0 || after >= before - 0.003) continue;
+      const p = projectPt(H, B.x, B.y);
+      if (p.u < -0.03 || p.u > 1.03 || p.v < -0.08 || p.v > 1.08) continue;
+      if (!best || Math.abs(t - tc) < Math.abs(best.t - tc)) best = { t, p, B };
+    }
+    if (!best || bounces.some(b => Math.abs(b.t - best.t) < 0.15)) continue;
+    const u = Math.max(0, Math.min(1, best.p.u)), v = Math.max(0, Math.min(1, best.p.v));
+    const bn = { t: best.t, u, v, x: best.B.x, y: best.B.y, interp: false, side: u < 0.5 ? 'P1' : 'P2' };
+    bounces.push(bn); used.add(bn);
     soundAdded++;
   }
   bounces.sort((a, b) => a.t - b.t);
@@ -2248,7 +2259,7 @@ function solvePhysics(raw, fps) {
   document.getElementById('stShots').textContent = shots.length;
   document.getElementById('stRally').innerHTML = `${matchState.rallyDur.toFixed(1)}<span class="stat-unit">s</span>`;
   document.getElementById('stPeak').innerHTML = `${Math.round(peakSpd)} <span class="stat-unit">km/h</span>`;
-  document.getElementById('stBounces').innerHTML = `${bounces.length} <span class="stat-unit">${audioClicks ? '+' + soundAdded + ' by sound' : 'no audio'}</span>`;
+  document.getElementById('stBounces').innerHTML = `${bounces.length} <span class="stat-unit">${audioClicks ? audioClicks.length + ' clicks · ' + soundMatched + ' matched · +' + soundAdded + ' added' : 'no audio'}</span>`;
 
   ['P1', 'P2'].forEach((id) => {
     const pre = id.toLowerCase();
@@ -2659,6 +2670,36 @@ function drawLine3D(a, b, stroke, lw = 1.5) {
   r3ctx.beginPath(); r3ctx.moveTo(p1.x, p1.y); r3ctx.lineTo(p2.x, p2.y); r3ctx.stroke();
 }
 
+// One line with an arrowhead per shot: the current flight, plus the previous one faded
+function drawArrows3D(curT) {
+  const flights = new Map();
+  trackFrames.forEach(f => {
+    const b = f.ball;
+    if (!b || !b.ok || f.t > curT) return;
+    if (!flights.has(b.flight)) flights.set(b.flight, []);
+    flights.get(b.flight).push(proj3D((b.u - 0.5) * 2.74, (0.5 - b.v) * 1.525, b.z));
+  });
+  const last = [...flights.values()].slice(-2);
+  last.forEach((pts, i) => {
+    if (pts.length < 2) return;
+    r3ctx.save();
+    r3ctx.globalAlpha = i === last.length - 1 ? 1 : 0.35;
+    r3ctx.strokeStyle = r3ctx.fillStyle = '#fde047';
+    r3ctx.lineWidth = 3; r3ctx.lineCap = r3ctx.lineJoin = 'round';
+    r3ctx.beginPath();
+    pts.forEach((p, k) => k ? r3ctx.lineTo(p.x, p.y) : r3ctx.moveTo(p.x, p.y));
+    r3ctx.stroke();
+    const e = pts[pts.length - 1], q = pts[pts.length - 2];
+    const ang = Math.atan2(e.y - q.y, e.x - q.x);
+    r3ctx.beginPath();
+    r3ctx.moveTo(e.x + 10 * Math.cos(ang), e.y + 10 * Math.sin(ang));
+    r3ctx.lineTo(e.x + 8 * Math.cos(ang + 2.5), e.y + 8 * Math.sin(ang + 2.5));
+    r3ctx.lineTo(e.x + 8 * Math.cos(ang - 2.5), e.y + 8 * Math.sin(ang - 2.5));
+    r3ctx.fill();
+    r3ctx.restore();
+  });
+}
+
 function draw3DReplay(curT = clipStart) {
   if (document.getElementById('view3D').style.display === 'none') return;
   r3ctx.clearRect(0, 0, replay3d.width, replay3d.height);
@@ -2715,25 +2756,7 @@ function draw3DReplay(curT = clipStart) {
     r3ctx.beginPath(); r3ctx.arc(bp.x, bp.y, 2.5, 0, Math.PI * 2); r3ctx.fill();
   });
 
-  for (let i = 0; i < trackFrames.length; i++) {
-    const b = trackFrames[i].ball;
-    if (!b) continue;
-    const isPast = trackFrames[i].t <= curT;
-    const bx = (b.u - 0.5) * 2.74, by = (0.5 - b.v) * 1.525;
-    const p = proj3D(bx, by, b.z);
-    if (isPast) {
-      const sh = proj3D(bx, by, 0.002);
-      r3ctx.fillStyle = 'rgba(0,0,0,0.38)';
-      r3ctx.beginPath(); r3ctx.arc(sh.x, sh.y, 2.2, 0, Math.PI * 2); r3ctx.fill();
-      r3ctx.fillStyle = speedCol(b.speed);
-      r3ctx.globalAlpha = 0.85;
-      r3ctx.beginPath(); r3ctx.arc(p.x, p.y, 3.0, 0, Math.PI * 2); r3ctx.fill();
-      r3ctx.globalAlpha = 1;
-    } else {
-      r3ctx.fillStyle = 'rgba(148,163,184,0.28)';
-      r3ctx.beginPath(); r3ctx.arc(p.x, p.y, 1.8, 0, Math.PI * 2); r3ctx.fill();
-    }
-  }
+  drawArrows3D(curT);
 
   const { frame } = getFrameAt(curT);
   if (frame?.ball) {
