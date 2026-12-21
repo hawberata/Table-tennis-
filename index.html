@@ -307,7 +307,7 @@
   .cam-pill { padding: 4px 10px; font-size: 11px; border-radius: 99px; background: var(--surface2); }
 
   canvas#replay3d {
-    width: 100%; height: 340px; background: radial-gradient(circle at 50% 25%, #16233d 0%, #070b14 85%);
+    width: 100%; height: auto; aspect-ratio: 760 / 360; background: radial-gradient(circle at 50% 25%, #16233d 0%, #070b14 85%);
     border-radius: 14px; border: 1px solid var(--border); cursor: grab; touch-action: none;
   }
   canvas#mapCanvas {
@@ -329,6 +329,17 @@
     .match-split { grid-template-columns: 1fr; }
     .st-label { display: none; }
   }
+
+  /* v2 interface */
+  :root { --bg:#0b0d10; --bg-grad:none; --surface:#14171c; --surface2:#1f242b; --border:#2a3038; --accent:#ff7a1a; --accent-glow:rgba(255,122,26,.25); --shadow:none; }
+  [data-theme="light"] { --bg:#f5f5f4; --bg-grad:none; --surface:#fff; --surface2:#ebebe9; --border:#ddd; --accent:#ea6a0a; --shadow:none; }
+  button.primary, label.btn.primary, .mode-btn.active { background:var(--accent); }
+  button, label.btn { min-height:40px; }
+  h1 { font-size:32px; }
+  details.adv { margin:4px 0 10px; } details.adv summary { cursor:pointer; font-weight:800; font-size:13px; padding:10px 0; }
+  .marks { position:relative; height:34px; margin:-4px 0 10px; background:var(--surface); border:1px solid var(--border); border-radius:10px; }
+  .marks button { position:absolute; top:5px; width:14px; min-height:22px; height:22px; padding:0; border:0; border-radius:7px; transform:translateX(-50%); }
+  .v2pane { display:none; } .v2pane.on { display:block; }
 </style>
 </head>
 <body>
@@ -501,8 +512,8 @@
         <div class="field">
           <label>Processing FPS</label>
           <select id="procFps">
-            <option value="24" selected>24 fps (Balanced)</option>
-            <option value="30">30 fps (Sharper Arcs)</option>
+            <option value="24">24 fps (Balanced)</option>
+            <option value="30" selected>30 fps (Sharper Arcs)</option>
             <option value="16">16 fps (Fastest)</option>
           </select>
         </div>
@@ -524,8 +535,8 @@
         <div class="field">
           <label>Ball Dot Precision</label>
           <select id="smoothMode">
-            <option value="exact" selected>Exact AI Location (Ghost Dots)</option>
-            <option value="parabola">Parabolic Smoothed</option>
+            <option value="exact">Exact AI Location (Ghost Dots)</option>
+            <option value="parabola" selected>Parabolic Smoothed</option>
           </select>
         </div>
       </div>
@@ -1029,9 +1040,9 @@ async function initMediaPipe() {
       runningMode: "VIDEO", numPoses: 2,
       minPoseDetectionConfidence: 0.45, minPosePresenceConfidence: 0.45, minTrackingConfidence: 0.45
     });
-    poseLandmarker = await PoseLandmarker.createFromOptions(vision, opts(fullUrl, "GPU"))
-      .catch(() => PoseLandmarker.createFromOptions(vision, opts(fullUrl, "CPU")))
-      .catch(() => PoseLandmarker.createFromOptions(vision, opts(liteUrl, "CPU")));
+    poseLandmarker = await PoseLandmarker.createFromOptions(vision, opts(liteUrl, "GPU"))
+      .catch(() => PoseLandmarker.createFromOptions(vision, opts(liteUrl, "CPU")))
+      .catch(() => PoseLandmarker.createFromOptions(vision, opts(fullUrl, "CPU")));
     poseMode = "VIDEO";
     aiBadge.textContent = "MediaPipe 3D";
     aiBadge.classList.add("ready");
@@ -1050,7 +1061,7 @@ let clipStart = 0, clipEnd = 6, lastProcFps = 24;
 
 const layers = { ball: true, ribbon: false, smooth: false, bats: true, players: true, table: true, speeds: true, closeup: false };
 let playRate = 1.0, playLoopId = null;
-let yaw3D = 0.62, pitch3D = 0.44, dist3D = 4.6, drag3D = null;
+let yaw3D = -0.95, pitch3D = 0.44, dist3D = 4.6, drag3D = null;
 
 function showStep(id) {
   document.querySelectorAll('.step').forEach(s => s.classList.remove('active'));
@@ -1632,7 +1643,7 @@ async function* streamFramesSequentially(startSec, endSec, targetFps) {
       mbInput = new Input({ source: new BlobSource(currentVideoFile), formats: ALL_FORMATS });
       const videoTrack = await mbInput.getPrimaryVideoTrack();
       if (videoTrack && (await videoTrack.canDecode())) {
-        const sink = new CanvasSink(videoTrack, { width: MW, height: MH });
+        const sink = new CanvasSink(videoTrack, { width: MW, height: MH, fit: 'fill' });
         if (typeof sink.canvases === 'function') {
           const minStep = (1 / targetFps) * 0.92;
           let nextT = startSec;
@@ -1675,7 +1686,7 @@ async function* streamFramesAtTimestamps(timestamps) {
       mbInput = new Input({ source: new BlobSource(currentVideoFile), formats: ALL_FORMATS });
       const videoTrack = await mbInput.getPrimaryVideoTrack();
       if (videoTrack && (await videoTrack.canDecode())) {
-        const sink = new CanvasSink(videoTrack, { width: MW, height: MH });
+        const sink = new CanvasSink(videoTrack, { width: MW, height: MH, fit: 'fill' });
         let idx = 0;
         for await (const wrapped of sink.canvasesAtTimestamps(timestamps)) {
           if (abortFlag) break;
@@ -1875,6 +1886,7 @@ document.getElementById('btnTrack').onclick = async () => {
   progTxt.textContent = "Pass 4/4: Computing 3D FH/BH strokes, bounces & speeds...";
   progBar.style.width = "96%";
   await new Promise(r => setTimeout(r, 15));
+  audioClicks = await findClicks(currentVideoFile, clipStart, clipEnd);
   solvePhysics(rawDetections, fps);
 
   progBar.style.width = "100%";
@@ -1965,6 +1977,89 @@ function classifyStroke3D(hitIdx, hitterSide) {
   return 'FH';
 }
 
+// One camera can't measure height, so rebuild each flight with gravity
+// between known points: bounces (height 0) and hits (assumed 0.25 m).
+function rebuild3D(hits) {
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const found = trackFrames.map((f, k) => f.ball ? k : -1).filter(k => k >= 0);
+  if (found.length < 2) return;
+  const ev = new Map();
+  [found[0], found[found.length - 1], ...hits.map(h => h.k)].forEach(k => ev.set(k, false));
+  bounces.forEach(bn => { const k = trackFrames.findIndex(f => f.t === bn.t); if (k >= 0) ev.set(k, true); });
+
+  const an = [...ev.keys()].sort((a, b) => a - b).filter(k => trackFrames[k].ball).map(k => {
+    const b = trackFrames[k].ball, p = projectPt(H, b.x, b.y), bounce = ev.get(k);
+    return { k, bounce, t: trackFrames[k].t, z: bounce ? 0 : 0.25,
+      u: clamp(p.u, bounce ? 0 : -0.12, bounce ? 1 : 1.12), v: clamp(p.v, 0, 1) };
+  });
+  // A hit is in the air, so borrow its sideways position from the nearest bounce
+  an.filter(a => !a.bounce).forEach(a => {
+    const near = an.filter(o => o.bounce).sort((x, y) => Math.abs(x.t - a.t) - Math.abs(y.t - a.t))[0];
+    a.v = near ? near.v : 0.5;
+  });
+
+  for (let i = 1; i < an.length; i++) {
+    const A = an[i - 1], B = an[i], T = Math.max(0.01, B.t - A.t);
+    const kmh = Math.hypot((B.u - A.u) * 2.74, (B.v - A.v) * 1.525) / T * 3.6;
+    for (let k = A.k; k <= B.k; k++) {
+      const b = trackFrames[k].ball;
+      if (!b) continue;
+      const s = trackFrames[k].t - A.t, r = s / T;
+      b.u = A.u + (B.u - A.u) * r;
+      b.v = A.v + (B.v - A.v) * r;
+      b.z = clamp(A.z + (B.z - A.z) * r + 4.905 * s * (T - s), 0, 1.2);
+      b.speed = kmh < 135 ? kmh : 0;
+    }
+  }
+}
+
+// Sharp clicks (ball on table or bat) from the clip's audio. null = no usable audio.
+let audioClicks = null, soundAdded = 0;
+async function findClicks(file, start, end) {
+  let ac = null;
+  try {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    const buf = await ac.decodeAudioData(await file.arrayBuffer());
+    const d = buf.getChannelData(0), sr = buf.sampleRate, win = Math.round(sr * 0.005);
+    const env = [];
+    for (let i = Math.max(1, Math.floor(start * sr)); i + win < Math.min(d.length, end * sr); i += win) {
+      let e = 0;
+      // sample-to-sample difference keeps the high click and drops voices and hum
+      for (let j = i; j < i + win; j++) e += (d[j] - d[j - 1]) ** 2;
+      env.push({ t: i / sr, e: Math.sqrt(e / win) });
+    }
+    if (!env.length) return null;
+    const sorted = env.map(x => x.e).sort((a, b) => a - b);
+    const thresh = Math.max(0.01, sorted[Math.floor(sorted.length / 2)] * 6);
+    const out = [];
+    for (let i = 1; i < env.length; i++) {
+      const c = env[i];
+      if (c.e > thresh && c.e > env[i - 1].e * 2 && (!out.length || c.t - out[out.length - 1] > 0.09)) out.push(c.t);
+    }
+    return out;
+  } catch { return null; }
+  finally { ac?.close(); }
+}
+
+// Add bounces the video missed: a click while the falling ball is over the table and turning upward
+function addSoundBounces(hits) {
+  soundAdded = 0;
+  for (const tc of audioClicks || []) {
+    let k = -1;
+    trackFrames.forEach((f, i) => { if (k < 0 || Math.abs(f.t - tc) < Math.abs(trackFrames[k].t - tc)) k = i; });
+    const A = trackFrames[k - 2]?.ball, B = trackFrames[k]?.ball, C = trackFrames[k + 2]?.ball;
+    if (!A || !B || !C || Math.abs(trackFrames[k].t - tc) > 0.06) continue;
+    const t = trackFrames[k].t, p = projectPt(H, B.x, B.y);
+    if (p.u < 0 || p.u > 1 || p.v < 0 || p.v > 1) continue;
+    const before = B.y - A.y, after = C.y - B.y;
+    if (before <= 0.003 || after >= before - 0.005) continue;
+    if (bounces.some(b => Math.abs(b.t - t) < 0.18) || hits.some(h => Math.abs(trackFrames[h.k].t - t) < 0.12)) continue;
+    bounces.push({ t, u: p.u, v: p.v, x: B.x, y: B.y, interp: false, side: p.u < 0.5 ? 'P1' : 'P2' });
+    soundAdded++;
+  }
+  bounces.sort((a, b) => a.t - b.t);
+}
+
 function solvePhysics(raw, fps) {
   trackFrames = raw.map(r => ({
     t: r.t,
@@ -1982,7 +2077,7 @@ function solvePhysics(raw, fps) {
     const b = trackFrames[k].ball;
     if (!b) continue;
     const pt = projectPt(H, b.x, b.y);
-    if (pt.u < -0.55 || pt.u > 1.55 || pt.v < -0.45 || pt.v > 1.45) trackFrames[k].ball = null;
+    if (pt.u < -0.8 || pt.u > 1.8 || pt.v < -2.5 || pt.v > 1.6) trackFrames[k].ball = null;
     else { b.u = pt.u; b.v = pt.v; }
   }
 
@@ -2089,21 +2184,8 @@ function solvePhysics(raw, fps) {
     b.z = Math.max(0, Math.min(0.95, ((surf.v - b.sy) / tableH) * 0.45));
   }
 
-  segments.forEach((seg) => {
-    const kStart = seg[0], kEnd = seg[seg.length - 1];
-    if (kEnd - kStart < 4) return;
-    const t0 = trackFrames[kStart].t;
-    const ts = [], zs = [];
-    for (let k = kStart; k <= kEnd; k++) {
-      if (trackFrames[k].ball) { ts.push(trackFrames[k].t - t0); zs.push(trackFrames[k].ball.z); }
-    }
-    const cz = fitRobustQuadratic(ts, zs);
-    if (cz) {
-      for (let k = kStart; k <= kEnd; k++) {
-        if (trackFrames[k].ball) trackFrames[k].ball.z = Math.max(0, Math.min(0.95, evalQuad(cz, trackFrames[k].t - t0)));
-      }
-    }
-  });
+  addSoundBounces(hitCandidates);
+  rebuild3D(hitCandidates);
 
   shots = [];
   let peakSpd = 0, firstBallT = null, lastBallT = null;
@@ -2116,15 +2198,7 @@ function solvePhysics(raw, fps) {
     if (firstBallT === null) firstBallT = t;
     lastBallT = t;
 
-    if (k >= 1 && k < trackFrames.length - 1 && trackFrames[k - 1].ball && trackFrames[k + 1].ball) {
-      const dt2 = Math.max(0.01, trackFrames[k + 1].t - trackFrames[k - 1].t);
-      const b1 = trackFrames[k - 1].ball, b2 = trackFrames[k + 1].ball;
-      const du = (b2.u - b1.u) * 2.74;
-      const dv = (b2.v - b1.v) * 1.525 * 0.65;
-      const kmh = (Math.hypot(du, dv) / dt2) * 3.6;
-      b.speed = (kmh > 3 && kmh < 135) ? kmh : 0;
-      if (b.speed > peakSpd) peakSpd = b.speed;
-    }
+    if (b.speed > peakSpd) peakSpd = b.speed;
   }
 
   let lastShotT = -10;
@@ -2174,7 +2248,7 @@ function solvePhysics(raw, fps) {
   document.getElementById('stShots').textContent = shots.length;
   document.getElementById('stRally').innerHTML = `${matchState.rallyDur.toFixed(1)}<span class="stat-unit">s</span>`;
   document.getElementById('stPeak').innerHTML = `${Math.round(peakSpd)} <span class="stat-unit">km/h</span>`;
-  document.getElementById('stBounces').textContent = bounces.length;
+  document.getElementById('stBounces').innerHTML = `${bounces.length} <span class="stat-unit">${audioClicks ? '+' + soundAdded + ' by sound' : 'no audio'}</span>`;
 
   ['P1', 'P2'].forEach((id) => {
     const pre = id.toLowerCase();
@@ -2195,6 +2269,8 @@ function solvePhysics(raw, fps) {
 
 // STEP 4: INTERACTIVE REVIEW & FRAME RENDERER
 function setupReview() {
+  drawMarks();
+  lastDrawKey = '';
   const seek = document.getElementById('playSeek');
   seek.min = clipStart; seek.max = clipEnd; seek.value = clipStart;
   video.currentTime = clipStart;
@@ -2213,7 +2289,13 @@ function getFrameAt(t) {
     const mid = (lo + hi) >> 1;
     if (trackFrames[mid].t < t) lo = mid + 1; else hi = mid;
   }
-  return { idx: lo, frame: trackFrames[lo] };
+  const B = trackFrames[lo], A = trackFrames[lo - 1];
+  if (A?.ball && B.ball && t > A.t && t < B.t && B.t - A.t < 0.15) {
+    const r = (t - A.t) / (B.t - A.t), ball = { ...B.ball };
+    for (const key of ['x', 'y', 'sx', 'sy', 'u', 'v', 'z']) ball[key] = A.ball[key] + (B.ball[key] - A.ball[key]) * r;
+    return { idx: lo, frame: { ...B, ball } };
+  }
+  return { idx: lo, frame: B };
 }
 
 function speedCol(kmh) {
@@ -2434,7 +2516,8 @@ function drawFrameToCanvas(ctx, sourceEl, t, idx, frame, W, Hh) {
   drawWatermark(ctx, W, Hh);
 }
 
-let isExporting = false;
+let isExporting = false, lastDrawKey = '';
+['seeked', 'loadeddata'].forEach(e => video.addEventListener(e, () => { lastDrawKey = ''; }));
 function renderPlayback() {
   if (!isExporting && document.getElementById('step4').classList.contains('active') && video.readyState >= 2) {
     if (!video.paused && video.currentTime >= clipEnd) video.currentTime = clipStart;
@@ -2442,10 +2525,15 @@ function renderPlayback() {
     document.getElementById('playSeek').value = t;
     document.getElementById('playTime').textContent = `${(t - clipStart).toFixed(1)}s`;
 
-    const { idx, frame } = getFrameAt(t);
-    drawFrameToCanvas(pctx, video, t, idx, frame, playCanvas.width, playCanvas.height);
-    draw3DReplay(t);
-    drawLandingSpots(t);
+    const key = JSON.stringify([t, layers, yaw3D, pitch3D, dist3D, uiMode, matchState,
+      document.getElementById('viewSpots').style.display]);
+    if (key !== lastDrawKey) {
+      lastDrawKey = key;
+      const { idx, frame } = getFrameAt(t);
+      drawFrameToCanvas(pctx, video, t, idx, frame, playCanvas.width, playCanvas.height);
+      draw3DReplay(t);
+      drawLandingSpots(t);
+    }
   }
   playLoopId = requestAnimationFrame(renderPlayback);
 }
@@ -2619,7 +2707,7 @@ function draw3DReplay(curT = clipStart) {
   drawLine3D([0, netW, -0.02], [0, netW, netH + 0.015], '#94a3b8', 3.5);
 
   bounces.forEach(b => {
-    const bp = proj3D((b.u - 0.5) * 2.74, (b.v - 0.5) * 1.525, 0.002);
+    const bp = proj3D((b.u - 0.5) * 2.74, (0.5 - b.v) * 1.525, 0.002);
     const col = b.side === 'P1' ? '#38bdf8' : '#fb923c';
     r3ctx.strokeStyle = col; r3ctx.lineWidth = 2;
     r3ctx.beginPath(); r3ctx.ellipse(bp.x, bp.y, 7, 3.5, 0, 0, Math.PI * 2); r3ctx.stroke();
@@ -2631,7 +2719,7 @@ function draw3DReplay(curT = clipStart) {
     const b = trackFrames[i].ball;
     if (!b) continue;
     const isPast = trackFrames[i].t <= curT;
-    const bx = (b.u - 0.5) * 2.74, by = (b.v - 0.5) * 1.525;
+    const bx = (b.u - 0.5) * 2.74, by = (0.5 - b.v) * 1.525;
     const p = proj3D(bx, by, b.z);
     if (isPast) {
       const sh = proj3D(bx, by, 0.002);
@@ -2650,7 +2738,7 @@ function draw3DReplay(curT = clipStart) {
   const { frame } = getFrameAt(curT);
   if (frame?.ball) {
     const b = frame.ball;
-    const bx = (b.u - 0.5) * 2.74, by = (b.v - 0.5) * 1.525;
+    const bx = (b.u - 0.5) * 2.74, by = (0.5 - b.v) * 1.525;
     const sh = proj3D(bx, by, 0.002);
     const bp = proj3D(bx, by, b.z);
 
@@ -2683,9 +2771,9 @@ replay3d.addEventListener('pointermove', (e) => {
 });
 replay3d.addEventListener('pointerup', () => { drag3D = null; });
 
-document.getElementById('camCorner').onclick = () => { yaw3D = 0.62; pitch3D = 0.44; dist3D = 4.6; draw3DReplay(video.currentTime); };
-document.getElementById('camSide').onclick = () => { yaw3D = 1.57; pitch3D = 0.22; dist3D = 4.6; draw3DReplay(video.currentTime); };
-document.getElementById('camTop').onclick = () => { yaw3D = 0.0; pitch3D = 1.48; dist3D = 4.8; draw3DReplay(video.currentTime); };
+document.getElementById('camCorner').onclick = () => { yaw3D = -0.95; pitch3D = 0.44; dist3D = 4.6; draw3DReplay(video.currentTime); };
+document.getElementById('camSide').onclick = () => { yaw3D = -1.57; pitch3D = 0.22; dist3D = 4.6; draw3DReplay(video.currentTime); };
+document.getElementById('camTop').onclick = () => { yaw3D = -1.57; pitch3D = 1.48; dist3D = 4.8; draw3DReplay(video.currentTime); };
 
 document.getElementById('btnPlayPause').onclick = () => {
   if (video.paused) video.play(); else video.pause();
@@ -2843,6 +2931,59 @@ document.getElementById('btnSaveVid').onclick = async () => {
     }
   }, 80);
 };
+
+// ===== v2 layout: advanced settings, result tabs, event timeline =====
+function buildLayout() {
+  const $ = id => document.getElementById(id);
+  const adv = document.createElement('details');
+  adv.className = 'adv';
+  adv.innerHTML = '<summary>⚙ Advanced settings</summary><div class="grid-2"></div>';
+  const grid = $('procFps').closest('.grid-2');
+  ['procFps', 'confThresh', 'colorOrder', 'smoothMode'].forEach(id => adv.lastChild.appendChild($(id).closest('.field')));
+  adv.appendChild(document.querySelector('#step2 .check-row'));
+  grid.after(adv);
+
+  const step = $('step4');
+  const marks = document.createElement('div');
+  marks.id = 'marks'; marks.className = 'marks';
+  const tabs = document.createElement('div');
+  tabs.className = 'tabs';
+  step.querySelector('.scrubber').after(marks, tabs);
+  const panels = {
+    'Stats': [step.querySelector('.mode-switch'), $('classicTopStats'), $('matchBoardWrap'), $('matchSplitWrap'), step.querySelector('.stats-table').closest('.panel')],
+    '3D & Map': [$('view3D').closest('.panel')],
+    'Layers': [step.querySelector('[data-layer]').parentElement]
+  };
+  let after = tabs;
+  Object.entries(panels).forEach(([name, els], i) => {
+    const btn = document.createElement('button'), pane = document.createElement('div');
+    btn.className = 'tab' + (i ? '' : ' active'); btn.textContent = name;
+    pane.className = 'v2pane' + (i ? '' : ' on');
+    els.forEach(el => pane.appendChild(el));
+    btn.onclick = () => {
+      tabs.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === btn));
+      step.querySelectorAll('.v2pane').forEach(x => x.classList.toggle('on', x === pane));
+      lastDrawKey = '';
+    };
+    tabs.appendChild(btn); after.after(pane); after = pane;
+  });
+}
+
+// Orange/blue bars = hits, white = bounces. Tap one to jump just before it.
+function drawMarks() {
+  const box = document.getElementById('marks');
+  box.innerHTML = '';
+  const add = (t, color, label) => {
+    const m = document.createElement('button');
+    m.style.left = `${2 + 96 * (t - clipStart) / Math.max(0.1, clipEnd - clipStart)}%`;
+    m.style.background = color; m.title = label; m.setAttribute('aria-label', label);
+    m.onclick = () => { video.pause(); document.getElementById('btnPlayPause').textContent = '▶'; video.currentTime = Math.max(clipStart, t - 0.15); };
+    box.appendChild(m);
+  };
+  shots.forEach(x => add(x.t, x.side === 'P1' ? '#38bdf8' : '#fb923c', `${x.side} ${x.stroke} hit`));
+  bounces.forEach(x => add(x.t, '#ffffff', 'Bounce'));
+}
+buildLayout();
 </script>
 </body>
 </html>
