@@ -337,8 +337,8 @@
   button, label.btn { min-height:40px; }
   h1 { font-size:32px; }
   details.adv { margin:4px 0 10px; } details.adv summary { cursor:pointer; font-weight:800; font-size:13px; padding:10px 0; }
-  .marks { position:relative; height:34px; margin:-4px 0 10px; background:var(--surface); border:1px solid var(--border); border-radius:10px; }
-  .marks button { position:absolute; top:5px; width:14px; min-height:22px; height:22px; padding:0; border:0; border-radius:7px; transform:translateX(-50%); }
+  .marks { position:relative; height:28px; margin:-4px 0 10px; background:var(--surface); border:1px solid var(--border); border-radius:10px; }
+  .marks button { position:absolute; top:5px; width:3px; min-height:18px; height:18px; padding:0; border:0; border-radius:2px; transform:translateX(-50%); }
   .v2pane { display:none; } .v2pane.on { display:block; }
 </style>
 </head>
@@ -2144,9 +2144,17 @@ function solvePhysics(raw, fps) {
     const b = trackFrames[k].ball;
     if (!b) continue;
     const prev = trackFrames[k - 1].ball, next = trackFrames[k + 1].ball;
-    const farPrev = !prev || Math.hypot(b.x - prev.x, b.y - prev.y) > 0.13;
-    const farNext = !next || Math.hypot(b.x - next.x, b.y - next.y) > 0.13;
-    if (farPrev && farNext) trackFrames[k].ball = null;
+    const farPrev = !prev || Math.hypot(b.x - prev.x, b.y - prev.y) > 0.11;
+    const farNext = !next || Math.hypot(b.x - next.x, b.y - next.y) > 0.11;
+    if (farPrev && farNext) { trackFrames[k].ball = null; continue; }
+    // Drop single-frame spikes that deviate sharply from the prev -> next line
+    if (prev && next) {
+      const mx = (prev.x + next.x) / 2, my = (prev.y + next.y) / 2;
+      const span = Math.hypot(next.x - prev.x, next.y - prev.y);
+      if (Math.hypot(b.x - mx, b.y - my) > Math.max(0.045, span * 0.65)) {
+        trackFrames[k].ball = null;
+      }
+    }
   }
 
   const detectedIndices = [];
@@ -2384,7 +2392,7 @@ function drawGhostDotsTrail(ctx, idx, W, Hh) {
 }
 
 function drawFlowingRibbon(ctx, idx, W, Hh) {
-  const trailLen = 18, start = Math.max(0, idx - trailLen);
+  const trailLen = 20, start = Math.max(0, idx - trailLen);
   const pts = [];
   for (let k = start; k <= idx; k++) {
     const b = trackFrames[k].ball;
@@ -2392,9 +2400,9 @@ function drawFlowingRibbon(ctx, idx, W, Hh) {
     const p = ballXY(b);
     if (pts.length > 0 && pts[pts.length - 1]) {
       const prev = pts[pts.length - 1];
-      if (Math.hypot(p.x - prev.nx, p.y - prev.ny) > 0.18) pts.push(null);
+      if (Math.hypot(p.x - prev.nx, p.y - prev.ny) > 0.16) pts.push(null);
     }
-    pts.push({ x: p.x * W, y: p.y * Hh, nx: p.x, ny: p.y, speed: b.speed, frac: (k - start) / trailLen });
+    pts.push({ x: p.x * W, y: p.y * Hh, nx: p.x, ny: p.y, frac: (k - start) / trailLen });
   }
   ctx.save();
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -2405,9 +2413,11 @@ function drawFlowingRibbon(ctx, idx, W, Hh) {
       const p0 = arr[Math.max(0, i - 2)], p1 = arr[i - 1], p2 = arr[i];
       const mx1 = (p0.x + p1.x) / 2, my1 = (p0.y + p1.y) / 2;
       const mx2 = (p1.x + p2.x) / 2, my2 = (p1.y + p2.y) / 2;
-      ctx.strokeStyle = speedCol(p2.speed);
-      ctx.globalAlpha = Math.pow(p2.frac, 1.3) * 0.8;
-      ctx.lineWidth = 1.8 + p2.frac * 4;
+      ctx.strokeStyle = '#facc15';
+      ctx.shadowColor = 'rgba(250, 204, 21, 0.55)';
+      ctx.shadowBlur = 6 * p2.frac;
+      ctx.globalAlpha = Math.pow(p2.frac, 1.5) * 0.92;
+      ctx.lineWidth = 1.2 + p2.frac * 3.2;
       ctx.beginPath();
       ctx.moveTo(i === 1 ? p1.x : mx1, i === 1 ? p1.y : my1);
       ctx.quadraticCurveTo(p1.x, p1.y, i === arr.length - 1 ? p2.x : mx2, i === arr.length - 1 ? p2.y : my2);
@@ -2533,22 +2543,26 @@ function drawFrameToCanvas(ctx, sourceEl, t, idx, frame, W, Hh) {
       const b = frame.ball, bp = ballXY(b);
       const bx = bp.x * W, by = bp.y * Hh;
       ctx.save();
-      ctx.shadowColor = '#facc15'; ctx.shadowBlur = 10;
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath(); ctx.arc(bx, by, 4.6, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowColor = 'rgba(250, 204, 21, 0.85)'; ctx.shadowBlur = 12;
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath(); ctx.arc(bx, by, 4.5, 0, Math.PI * 2); ctx.fill();
       ctx.shadowBlur = 0;
-      if (b.interp) {
-        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4; ctx.setLineDash([2, 2]); ctx.stroke(); ctx.setLineDash([]);
-      }
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6;
+      if (b.interp) ctx.setLineDash([2, 2]);
+      ctx.stroke();
+      ctx.setLineDash([]);
 
       if (layers.speeds && b.speed >= 8) {
         const txt = `${Math.round(b.speed)} km/h`;
-        ctx.font = '800 13px system-ui';
-        const tw = ctx.measureText(txt).width + 12;
-        ctx.fillStyle = 'rgba(7, 9, 15, 0.84)';
-        ctx.beginPath(); ctx.roundRect(bx - tw / 2, by - 30, tw, 20, 6); ctx.fill();
-        ctx.fillStyle = speedCol(b.speed);
-        ctx.fillText(txt, bx - tw / 2 + 6, by - 16);
+        ctx.font = '800 12px system-ui, -apple-system, sans-serif';
+        const padX = 8, tw = ctx.measureText(txt).width + padX * 2, th = 22;
+        const px = Math.max(8, Math.min(W - tw - 8, bx - tw / 2));
+        const py = Math.max(8, by - 34);
+        ctx.fillStyle = 'rgba(12, 14, 18, 0.88)';
+        ctx.beginPath(); ctx.roundRect(px, py, tw, th, 6); ctx.fill();
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)'; ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = '#facc15';
+        ctx.fillText(txt, px + padX, py + 15);
       }
       ctx.restore();
     }
