@@ -4051,7 +4051,7 @@ document.getElementById('btnGemCsv').onclick = () => {
 document.getElementById('btnGemJson').onclick = () => {
   if (!geminiShots.length) return;
   const payload = {
-    app: 'TT Vision Pro v7.7.2 + Gemini AI',
+    app: 'TT Vision Pro v1.7.2 + Gemini AI',
     players: { P1: matchState.p1Name, P2: matchState.p2Name },
     model: getGeminiModel(),
     sample_fps: Number(document.getElementById('gemSampleFps').value),
