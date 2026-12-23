@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>TT Vision Pro — 3D Physics + TrackNetV3 + RacketPose · Hawber Ata</title>
+<title>TT Vision Pro — 3D Physics + TrackNetV3 + Gemini AI · Hawber Ata</title>
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.webgpu.min.js"></script>
 <style>
   :root {
@@ -316,6 +316,53 @@
     .mb-cell { border-right: none; }
     .st-label { display: none; }
   }
+
+  /* === GEMINI AI AUDIT STYLES (v7.7.2) === */
+  .gem-tag {
+    display: inline-block; padding: 2px 8px; border-radius: 999px;
+    font-size: 11px; font-weight: 800; letter-spacing: 0.2px;
+  }
+  .gem-fh { background: rgba(255, 210, 63, 0.18); color: #ffd23f; border: 1px solid rgba(255, 210, 63, 0.35); }
+  .gem-bh { background: rgba(134, 200, 255, 0.18); color: #86c8ff; border: 1px solid rgba(134, 200, 255, 0.35); }
+  .gem-srv { background: rgba(34, 197, 94, 0.18); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.35); margin-left: 4px; }
+  [data-theme="light"] .gem-fh { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+  [data-theme="light"] .gem-bh { background: #dbeafe; color: #1e40af; border-color: #93c5fd; }
+  [data-theme="light"] .gem-srv { background: #dcfce7; color: #166534; border-color: #86efac; }
+
+  .gem-list-wrap {
+    max-height: 360px; overflow-y: auto; border: 1px solid var(--border);
+    border-radius: 12px; background: var(--surface);
+  }
+  .gem-list-wrap .stats-table tbody tr { cursor: pointer; transition: background 0.12s; }
+  .gem-list-wrap .stats-table tbody tr:hover { background: rgba(255, 210, 63, 0.08); }
+  .gem-list-wrap .stats-table tbody tr.gem-active { background: rgba(255, 210, 63, 0.18) !important; }
+  [data-theme="light"] .gem-list-wrap .stats-table tbody tr.gem-active { background: rgba(234, 179, 8, 0.22) !important; }
+
+  .gem-summary {
+    margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+    background: var(--surface2); border-left: 3px solid var(--accent);
+    font-size: 12.5px; line-height: 1.5; color: var(--text); display: none;
+  }
+  .gem-err {
+    margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+    background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4);
+    color: #fca5a5; font-size: 12.5px; font-weight: 600; display: none;
+  }
+  [data-theme="light"] .gem-err { color: #b91c1c; background: #fef2f2; }
+  .gem-key-inline {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; width: 100%;
+  }
+  .gem-key-inline input, .gem-key-inline select {
+    flex: 1; min-width: 170px; background: var(--surface2); color: var(--text);
+    border: 1px solid var(--border); padding: 8px 10px; border-radius: 10px;
+    font-size: 12.5px; font-weight: 600; outline: none;
+  }
+  .gem-synced-pill {
+    display: none; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 99px;
+    background: rgba(34, 197, 94, 0.14); color: var(--green); border: 1px solid rgba(34, 197, 94, 0.4);
+    margin-left: 8px;
+  }
+
 </style>
 </head>
 <body>
@@ -323,7 +370,7 @@
   <div class="nav">
     <div class="logo">
       <button class="home-btn" id="btnHomeNav" title="Back to Main Menu">← Main</button>
-      <span class="logo-orb"></span>TT VISION PRO · 3D PHYSICS · v7.6.3
+      <span class="logo-orb"></span>TT VISION PRO · 3D PHYSICS + GEMINI AI · v7.7.2
       <span class="credit-pill">Developed by Hawber Ata</span>
     </div>
     <div class="badges">
@@ -331,6 +378,7 @@
       <span class="badge warn" id="batBadge">Bat AI: Loading...</span>
       <span class="badge" id="decodeBadge">Decoder...</span>
       <span class="badge" id="aiBadge">MediaPipe...</span>
+      <span class="badge" id="geminiBadge" style="cursor:pointer;" title="Click to configure Gemini AI Key">Gemini AI: Setup</span>
       <button class="icon-btn" id="btnTheme" title="Toggle Theme">☀️</button>
     </div>
   </div>
@@ -368,6 +416,22 @@
         <button id="btnClearCache" title="Clear cached ONNX models">🗑 Clear Cache</button>
       </div>
       <input type="file" id="batInput" accept=".onnx" />
+    </div>
+
+    <div class="model-box" id="geminiSetupBox">
+      <div style="flex:1; min-width:240px;">
+        <div class="model-title">✨ Gemini AI Stroke &amp; Serve Engine (Optional · Bring Your Own Key)</div>
+        <div class="model-sub">High-accuracy Forehand/Backhand, Serve counting &amp; rally coaching. Key stays in your browser's localStorage — safe for GitHub Pages. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--p2); font-weight:700;">Get free key ↗</a></div>
+        <div class="gem-key-inline">
+          <input type="password" id="geminiKeyStep1" placeholder="Paste Gemini API Key (AIza...)" autocomplete="off" />
+          <select id="geminiModelStep1" style="max-width:230px;">
+            <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite (Free Tier · Recommended)</option>
+            <option value="gemini-3.8-flash">gemini-3.8-flash (Free Tier · Higher Accuracy)</option>
+            <option value="gemini-helium">gemini-helium (Gemini 4 · Fast &amp; Balanced)</option>
+            <option value="gemini-4-hydrogen">gemini-4-hydrogen (Gemini 4 · Free Tier)</option>
+          </select>
+        </div>
+      </div>
     </div>
 
     <div class="source-grid">
@@ -559,6 +623,7 @@
           <label><input type="checkbox" id="chkMotionBall" checked /> Motion-Only Ball Filter (ignore static spots)</label>
           <label><input type="checkbox" id="chkHandBatCrop" checked /> Search Racket Only Around Player Hands</label>
           <label><input type="checkbox" id="chkAudioAssist" checked /> Audio-Click Bounce Assist (recover missed bounces)</label>
+          <label><input type="checkbox" id="chkAutoGemini" /> Auto-run Gemini AI Audit after 3D Tracking (auto-syncs FH/BH &amp; serves)</label>
         </div>
       </details>
     </div>
@@ -566,6 +631,7 @@
     <div class="row" style="margin-bottom:0;">
       <button class="primary" id="btnTrack" style="flex:1; justify-content:center; padding:13px; font-size:14px;">✨ Track Rally with 3D Physics →</button>
       <button class="primary" id="btnUpdateTableOnly" style="display:none; flex:1; justify-content:center; padding:13px; font-size:14px; background:#22c55e;">✓ Update Results (Instant)</button>
+      <button id="btnGeminiOnly" style="justify-content:center; padding:13px 16px; font-size:13.5px; border-color:rgba(134,200,255,0.55); color:var(--p2);">✨ Gemini AI Only</button>
     </div>
   </section>
 
@@ -614,12 +680,14 @@
       <button class="chip on" data-layer="bats">Bats</button>
       <button class="chip on" data-layer="table">Table</button>
       <button class="chip on" data-layer="speeds">Speeds</button>
+      <button class="chip on" data-layer="geminiHud">Gemini HUD</button>
       <button class="chip" data-layer="close" style="margin-left:auto;">Close-up</button>
     </div>
 
     <div class="tabs" id="mainResultTabs">
       <button class="tab active" data-pane="paneStats">Stats &amp; Match</button>
       <button class="tab" data-pane="paneCourt">3D Replay &amp; Landings</button>
+      <button class="tab" data-pane="paneGemini">✨ Gemini AI</button>
     </div>
 
     <!-- PANE 1: STATS & MATCH -->
@@ -675,7 +743,7 @@
 
       <div class="panel" style="padding:12px 14px;">
         <div style="font-size:11.5px; font-weight:800; letter-spacing:0.6px; color:var(--muted); margin-bottom:8px; text-transform:uppercase;">
-          Player Physics &amp; Stroke Breakdown (3D Flight + Shoulder-Axis FH/BH)
+          Player Physics &amp; Stroke Breakdown (3D Flight + Shoulder-Axis FH/BH)<span class="gem-synced-pill" id="gemSyncedPill">✓ Gemini FH/BH Synced</span>
         </div>
         <div class="table-wrap">
           <table class="stats-table">
@@ -728,10 +796,138 @@
         </div>
       </div>
     </div>
+
+    <!-- PANE 3: GEMINI AI STROKE, SERVE & RALLY AUDIT -->
+    <div id="paneGemini" class="v2pane">
+      <div class="panel">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <div style="font-size:12px; font-weight:800; letter-spacing:0.6px; color:var(--muted); text-transform:uppercase;">
+            ✨ Gemini Multimodal Video Audit (4 FPS Timestamped Frames)
+          </div>
+          <div class="row" style="margin:0;">
+            <button id="btnGemCsv" disabled style="min-height:30px; padding:4px 10px; font-size:11.5px;">⬇ CSV</button>
+            <button id="btnGemJson" disabled style="min-height:30px; padding:4px 10px; font-size:11.5px;">⬇ JSON</button>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:10px;">
+          <div class="field">
+            <label>Gemini API Key (saved locally)</label>
+            <input type="password" id="geminiKeyPane" placeholder="Paste Google AI Studio key..." autocomplete="off" />
+          </div>
+          <div class="field">
+            <label>Gemini Model</label>
+            <select id="geminiModelPane">
+              <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite (Free Tier · Recommended)</option>
+              <option value="gemini-3.8-flash">gemini-3.8-flash (Free Tier · Higher Accuracy)</option>
+              <option value="gemini-helium">gemini-helium (Gemini 4 · Fast &amp; Balanced)</option>
+              <option value="gemini-4-hydrogen">gemini-4-hydrogen (Gemini 4 · Free Tier)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-4" style="margin-bottom:10px;">
+          <div class="field">
+            <label>Start (sec)</label>
+            <input type="number" id="gemStartSec" value="0" min="0" step="0.5" />
+          </div>
+          <div class="field">
+            <label>End (sec)</label>
+            <input type="number" id="gemEndSec" value="10" min="1" step="0.5" />
+          </div>
+          <div class="field">
+            <label>Sample FPS</label>
+            <select id="gemSampleFps">
+              <option value="3">3 FPS (Faster)</option>
+              <option value="4" selected>4 FPS (Balanced)</option>
+              <option value="5">5 FPS (High Precision)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Chunk Size</label>
+            <select id="gemChunkSize">
+              <option value="10">10s / call</option>
+              <option value="15" selected>15s / call</option>
+              <option value="20">20s / call</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row" style="margin-bottom:6px;">
+          <button class="primary" id="btnRunGemini">✨ Run Gemini AI Audit</button>
+          <button class="danger" id="btnCancelGemini" style="display:none;">Cancel</button>
+          <button id="btnSwapGemSides" title="Swap Left/Right mapping to Player 1 / Player 2">⇄ Swap L/R</button>
+          <button id="btnSyncGemStats" disabled title="Apply Gemini FH/BH &amp; Serves to Main Stats &amp; Video Labels">✓ Sync to Main Stats</button>
+        </div>
+
+        <div id="gemProgWrap" style="display:none; margin-top:8px;">
+          <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--muted); font-weight:600;">
+            <span id="gemProgTxt">Preparing...</span>
+            <span id="gemProgPct">0%</span>
+          </div>
+          <div class="bar-bg" style="margin:6px 0 0;"><div class="bar-fill" id="gemProgFill"></div></div>
+        </div>
+        <div id="gemError" class="gem-err"></div>
+      </div>
+
+      <div class="grid-4" style="margin-bottom:12px;">
+        <div class="stat-card"><div class="stat-k">GEMINI SHOTS</div><div class="stat-v" id="gemTotalShots">0</div></div>
+        <div class="stat-card"><div class="stat-k">SERVES</div><div class="stat-v" id="gemTotalServes">0</div></div>
+        <div class="stat-card"><div class="stat-k">FOREHANDS</div><div class="stat-v" id="gemTotalFH">0</div></div>
+        <div class="stat-card"><div class="stat-k">BACKHANDS</div><div class="stat-v" id="gemTotalBH">0</div></div>
+      </div>
+
+      <div class="panel" style="padding:12px 14px;">
+        <div style="font-size:11.5px; font-weight:800; letter-spacing:0.6px; color:var(--muted); margin-bottom:8px; text-transform:uppercase;">
+          Gemini Per-Player Stroke &amp; Serve Summary
+        </div>
+        <div class="table-wrap">
+          <table class="stats-table">
+            <thead>
+              <tr>
+                <th>Player</th>
+                <th>Side</th>
+                <th>Shots</th>
+                <th>Serves</th>
+                <th>Forehand</th>
+                <th>Backhand</th>
+              </tr>
+            </thead>
+            <tbody id="gemPlayerBody">
+              <tr><td colspan="6" style="text-align:center; color:var(--muted);">Run Gemini AI Audit to populate stroke &amp; serve stats.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div id="gemSummaryBox" class="gem-summary"></div>
+      </div>
+
+      <div class="panel" style="padding:12px 14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <span style="font-size:11.5px; font-weight:800; letter-spacing:0.6px; color:var(--muted); text-transform:uppercase;">Shot-by-Shot Timeline</span>
+          <span style="font-size:11px; color:var(--muted);">Tap any shot to jump video</span>
+        </div>
+        <div class="gem-list-wrap">
+          <table class="stats-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Time</th>
+                <th>Player</th>
+                <th>Stroke</th>
+                <th>Placement</th>
+              </tr>
+            </thead>
+            <tbody id="gemShotBody">
+              <tr><td colspan="5" style="text-align:center; color:var(--muted); padding:18px;">No Gemini shots analyzed yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
   </section>
 
   <div class="footer-credit">
-    Developed by <strong>Hawber Ata</strong> · 3D Pinhole &amp; Aerodynamic Physics · Ball &amp; Bat: RacketVision (MIT) · Body: MediaPipe (Apache 2.0) · Video/MP4: Mediabunny (MPL 2.0)
+    Developed by <strong>Hawber Ata</strong> · 3D Pinhole &amp; Aerodynamic Physics · Ball &amp; Bat: RacketVision (MIT) · Body: MediaPipe (Apache 2.0) · Video/MP4: Mediabunny (MPL 2.0) · Multimodal Stroke Audit: Gemini API
   </div>
 </div>
 
@@ -1752,7 +1948,7 @@ let clipStart = 0, clipEnd = 8, lastProcFps = 30;
 let playRate = 1.0, playLoopId = null, isExporting = false;
 let courtView = 'replay', courtTurn = -0.7, courtTilt = 0.42, courtDrag = null;
 
-const layers = { ball: true, ghost: false, players: true, bats: true, table: true, speeds: true, close: false };
+const layers = { ball: true, ghost: false, players: true, bats: true, table: true, speeds: true, geminiHud: true, close: false };
 let uiMode = 'classic';
 const matchState = { p1Name: 'PLAYER 1', p2Name: 'PLAYER 2', s1: 0, s2: 0, firstServer: 'P1', gameTo: 11, history: [], rallyDur: 0 };
 
@@ -1800,6 +1996,7 @@ function syncMatchUI() {
   const srv = getCurrentServer();
   document.getElementById('mbP1Serve').classList.toggle('on', srv === 'P1');
   document.getElementById('mbP2Serve').classList.toggle('on', srv === 'P2');
+  if (typeof renderGeminiResults === 'function') renderGeminiResults();
   lastDrawKey = '';
 }
 
@@ -1847,6 +2044,7 @@ function loadClip(file) {
   if (!file) return;
   currentVideoFile = file;
   rawTrack = null; shown = null;
+  if (typeof resetGeminiState === 'function') resetGeminiState();
   document.getElementById('btnUpdateTableOnly').style.display = 'none';
   if (videoUrl) URL.revokeObjectURL(videoUrl);
   videoUrl = URL.createObjectURL(file);
@@ -2644,8 +2842,12 @@ function buildAndShowResults(cam) {
   video.currentTime = clipStart;
   video.playbackRate = playRate;
   lastDrawKey = '';
+  syncGeminiWindowInputs();
   showStep(4);
   if (!playLoopId) playLoopId = requestAnimationFrame(renderPlayback);
+  if (document.getElementById('chkAutoGemini')?.checked && getGeminiApiKey()) {
+    runGeminiAnalysis({ autoSync: true });
+  }
 }
 
 document.getElementById('btnTrack').onclick = () => runTracking(calibCam);
@@ -2842,6 +3044,7 @@ function drawFrameToCanvas(ctx, sourceEl, data, t, W, Hh) {
   if (layers.speeds) drawSpeedLabels(ctx, data, t, s, v);
   ctx.restore();
   drawBroadcastHUD(ctx, W, Hh, data, t);
+  if (layers.geminiHud) drawGeminiVideoHUD(ctx, W, Hh, t);
 }
 
 function sharpCanvas(canvas) {
@@ -2968,6 +3171,7 @@ function renderPlayback() {
       drawCourt(t);
       const activeR = rallyAt(shown.result.rallies, t);
       [...document.getElementById('rallyPills').children].forEach((b, i) => b.classList.toggle('is-on', activeR?.index === i));
+      if (typeof syncGeminiActiveRow === 'function') syncGeminiActiveRow(t);
     }
   }
   playLoopId = requestAnimationFrame(renderPlayback);
@@ -3319,6 +3523,545 @@ liveCanvas.addEventListener('pointermove', (e) => {
   liveCam = solveCamera(liveCornersPx, liveCanvas.width, liveCanvas.height);
 });
 liveCanvas.addEventListener('pointerup', () => { liveDragIdx = -1; });
+
+// =========================================================================
+// 12. GEMINI AI MULTIMODAL STROKE, SERVE & RALLY AUDIT ENGINE (v7.7.2)
+// =========================================================================
+const gemStore = {
+  get(k, fb = '') { try { return localStorage.getItem(k) ?? fb; } catch { return fb; } },
+  set(k, v) { try { localStorage.setItem(k, String(v)); } catch {} }
+};
+
+let geminiShots = [];
+let geminiSummaries = [];
+let geminiSwapSides = gemStore.get('tt_gem_swap', '0') === '1';
+let geminiAbort = null;
+let geminiSynced = false;
+
+const gemCanvas = document.createElement('canvas');
+const gemCtx = gemCanvas.getContext('2d', { willReadFrequently: true });
+
+const gemKeyStep1 = document.getElementById('geminiKeyStep1');
+const gemKeyPane = document.getElementById('geminiKeyPane');
+const gemModelStep1 = document.getElementById('geminiModelStep1');
+const gemModelPane = document.getElementById('geminiModelPane');
+const gemBadge = document.getElementById('geminiBadge');
+
+function getGeminiApiKey() {
+  return (gemKeyPane.value || gemKeyStep1.value || '').trim();
+}
+function getGeminiModel() {
+  return gemModelPane.value || gemModelStep1.value || 'gemini-3.5-flash-lite';
+}
+function updateGeminiBadge() {
+  const hasKey = Boolean(getGeminiApiKey());
+  gemBadge.textContent = hasKey ? 'Gemini AI: Ready' : 'Gemini AI: Setup';
+  gemBadge.className = hasKey ? 'badge ready' : 'badge';
+}
+
+// Restore saved Gemini settings safely
+const savedGemKey = gemStore.get('tt_gemini_api_key', '');
+const savedGemModel = gemStore.get('tt_gemini_model', 'gemini-3.5-flash-lite');
+gemKeyStep1.value = savedGemKey;
+gemKeyPane.value = savedGemKey;
+if ([...gemModelStep1.options].some(o => o.value === savedGemModel)) {
+  gemModelStep1.value = savedGemModel;
+  gemModelPane.value = savedGemModel;
+} else {
+  gemModelStep1.value = 'gemini-3.5-flash-lite';
+  gemModelPane.value = 'gemini-3.5-flash-lite';
+  gemStore.set('tt_gemini_model', 'gemini-3.5-flash-lite');
+}
+updateGeminiBadge();
+
+function syncGeminiKey(val) {
+  const clean = val.trim();
+  if (gemKeyStep1.value !== clean) gemKeyStep1.value = clean;
+  if (gemKeyPane.value !== clean) gemKeyPane.value = clean;
+  gemStore.set('tt_gemini_api_key', clean);
+  updateGeminiBadge();
+}
+function syncGeminiModel(val) {
+  gemModelStep1.value = val;
+  gemModelPane.value = val;
+  gemStore.set('tt_gemini_model', val);
+}
+
+gemKeyStep1.addEventListener('input', e => syncGeminiKey(e.target.value));
+gemKeyPane.addEventListener('input', e => syncGeminiKey(e.target.value));
+gemModelStep1.addEventListener('change', e => syncGeminiModel(e.target.value));
+gemModelPane.addEventListener('change', e => syncGeminiModel(e.target.value));
+
+gemBadge.addEventListener('click', () => {
+  if (document.getElementById('step4').classList.contains('active')) {
+    document.querySelectorAll('#mainResultTabs .tab').forEach(b => b.classList.toggle('active', b.dataset.pane === 'paneGemini'));
+    document.querySelectorAll('.v2pane').forEach(p => p.classList.toggle('on', p.id === 'paneGemini'));
+    gemKeyPane.focus();
+  } else {
+    showStep(1);
+    document.getElementById('geminiSetupBox')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    gemKeyStep1.focus();
+  }
+});
+
+function syncGeminiWindowInputs() {
+  document.getElementById('gemStartSec').value = clipStart.toFixed(1);
+  document.getElementById('gemEndSec').value = clipEnd.toFixed(1);
+}
+
+function resetGeminiState() {
+  geminiShots = [];
+  geminiSummaries = [];
+  geminiSynced = false;
+  document.getElementById('gemSyncedPill').style.display = 'none';
+  document.getElementById('gemError').style.display = 'none';
+  document.getElementById('gemProgWrap').style.display = 'none';
+  renderGeminiResults();
+}
+
+function gemPlayerIndex(sideStr) {
+  const isLeft = String(sideStr).toLowerCase().includes('left');
+  return geminiSwapSides ? (isLeft ? 1 : 0) : (isLeft ? 0 : 1);
+}
+function gemPlayerName(sideStr) {
+  return gemPlayerIndex(sideStr) === 0 ? matchState.p1Name : matchState.p2Name;
+}
+function gemEscapeHtml(str) {
+  return String(str ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+}
+function gemFormatTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = (sec % 60).toFixed(1).padStart(4, '0');
+  return `${m}:${s}`;
+}
+
+function setGemProgress(msg, pct) {
+  document.getElementById('gemProgWrap').style.display = 'block';
+  document.getElementById('gemProgTxt').textContent = msg;
+  document.getElementById('gemProgPct').textContent = `${Math.round(pct)}%`;
+  document.getElementById('gemProgFill').style.width = `${Math.min(100, Math.max(0, pct))}%`;
+}
+function showGemError(msg) {
+  const el = document.getElementById('gemError');
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+function hideGemError() {
+  document.getElementById('gemError').style.display = 'none';
+}
+
+async function extractGeminiFrames(startSec, endSec, fps, signal, onStep) {
+  const targetW = 480;
+  const aspect = (video.videoHeight || 720) / (video.videoWidth || 1280);
+  gemCanvas.width = targetW;
+  gemCanvas.height = Math.round(targetW * aspect);
+
+  const step = 1 / fps;
+  const frames = [];
+  const total = Math.max(1, Math.floor((endSec - startSec) / step) + 1);
+  let idx = 0;
+
+  video.pause();
+  for (let t = startSec; t <= endSec + 0.01; t += step) {
+    if (signal.aborted) throw new Error('Gemini analysis cancelled.');
+    await seekTo(t);
+    gemCtx.drawImage(video, 0, 0, gemCanvas.width, gemCanvas.height);
+    const dataUrl = gemCanvas.toDataURL('image/jpeg', 0.65);
+    frames.push({ time: Number(t.toFixed(2)), base64: dataUrl.split(',')[1] });
+    idx++;
+    onStep(idx / total);
+  }
+  return frames;
+}
+
+async function callGeminiOnChunk(apiKey, model, frames, chunkStart, chunkEnd, signal) {
+  const p1Hand = document.getElementById('p1HandIn')?.value === 'L' ? 'Left-handed' : 'Right-handed';
+  const p2Hand = document.getElementById('p2HandIn')?.value === 'L' ? 'Left-handed' : 'Right-handed';
+  const leftHand = geminiSwapSides ? p2Hand : p1Hand;
+  const rightHand = geminiSwapSides ? p1Hand : p2Hand;
+
+  const prompt = `You are an expert table tennis video analyst.
+I am giving you sequential video frames extracted from ${chunkStart.toFixed(1)}s to ${chunkEnd.toFixed(1)}s of a table tennis match. Every frame is labeled with its exact timestamp in seconds.
+Player handedness hints (verify visually): Left/Near player is ${leftHand}; Right/Far player is ${rightHand}.
+
+Identify EVERY table tennis racket hit (serve or rally shot) that happens in this window:
+- "time": exact timestamp in seconds (number) when the paddle strikes the ball.
+- "player": "Left" (player on the left/near side of the frame) or "Right" (player on the right/far side of the frame).
+- "stroke": "Forehand" or "Backhand" based on the player's body orientation, handedness, and swing side.
+- "is_serve": true ONLY if the player tosses the ball and starts a new point; false for all rally returns.
+- "placement": "Cross-court", "Down-the-line", or "Center".
+
+Return ONLY valid JSON matching this exact schema:
+{
+  "shots": [
+    {
+      "time": 10.2,
+      "player": "Right",
+      "stroke": "Forehand",
+      "is_serve": false,
+      "placement": "Cross-court"
+    }
+  ],
+  "summary": "Brief 1-sentence description of the rally pattern and tempo in this segment."
+}`;
+
+  const parts = [{ text: prompt }];
+  for (const f of frames) {
+    parts.push({ text: `Frame ${f.time.toFixed(2)}s:` });
+    parts.push({ inline_data: { mime_type: 'image/jpeg', data: f.base64 } });
+  }
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts }],
+      generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
+    }),
+    signal
+  });
+
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try { const j = await res.json(); detail = j?.error?.message || detail; } catch {}
+    throw new Error(`Gemini API Error (${res.status}): ${detail}`);
+  }
+  const data = await res.json();
+  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+  const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+  return JSON.parse(cleaned);
+}
+
+async function runGeminiAnalysis({ autoSync = true } = {}) {
+  hideGemError();
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) {
+    showGemError('Please paste your Gemini API key first (free key at aistudio.google.com/apikey).');
+    return;
+  }
+  if (!video.src || !isFinite(video.duration)) {
+    showGemError('No video loaded.');
+    return;
+  }
+
+  const startSec = Math.max(0, parseFloat(document.getElementById('gemStartSec').value) || 0);
+  const endSec = Math.min(video.duration, parseFloat(document.getElementById('gemEndSec').value) || video.duration);
+  if (endSec <= startSec) {
+    showGemError('End time must be greater than Start time.');
+    return;
+  }
+
+  const fps = parseInt(document.getElementById('gemSampleFps').value, 10) || 4;
+  const chunkLen = parseInt(document.getElementById('gemChunkSize').value, 10) || 15;
+  const model = getGeminiModel();
+
+  const chunks = [];
+  for (let t = startSec; t < endSec - 0.05; t += chunkLen) {
+    chunks.push({ start: t, end: Math.min(endSec, t + chunkLen) });
+  }
+
+  geminiAbort = new AbortController();
+  const btnRun = document.getElementById('btnRunGemini');
+  const btnCancel = document.getElementById('btnCancelGemini');
+  btnRun.disabled = true;
+  btnCancel.style.display = 'inline-flex';
+  geminiShots = [];
+  geminiSummaries = [];
+  renderGeminiResults();
+
+  await acquireWakeLock();
+  const savedTime = video.currentTime;
+
+  try {
+    for (let i = 0; i < chunks.length; i++) {
+      const c = chunks[i];
+      const basePct = (i / chunks.length) * 100;
+      const spanPct = 100 / chunks.length;
+
+      setGemProgress(`Chunk ${i + 1}/${chunks.length}: Sampling frames (${c.start.toFixed(1)}s–${c.end.toFixed(1)}s)...`, basePct);
+      const frames = await extractGeminiFrames(c.start, c.end, fps, geminiAbort.signal, frac => {
+        setGemProgress(`Chunk ${i + 1}/${chunks.length}: Sampling frames (${c.start.toFixed(1)}s–${c.end.toFixed(1)}s)...`, basePct + frac * spanPct * 0.45);
+      });
+
+      setGemProgress(`Chunk ${i + 1}/${chunks.length}: Analyzing ${frames.length} frames with ${model}...`, basePct + spanPct * 0.5);
+      const result = await callGeminiOnChunk(apiKey, model, frames, c.start, c.end, geminiAbort.signal);
+
+      if (Array.isArray(result.shots)) {
+        for (const s of result.shots) {
+          geminiShots.push({
+            time: Number(s.time) || c.start,
+            player: String(s.player).toLowerCase().includes('left') ? 'Left' : 'Right',
+            stroke: String(s.stroke).toLowerCase().includes('back') ? 'Backhand' : 'Forehand',
+            is_serve: Boolean(s.is_serve),
+            placement: s.placement || '—'
+          });
+        }
+      }
+      if (result.summary) {
+        geminiSummaries.push(`[${c.start.toFixed(0)}s–${c.end.toFixed(0)}s] ${result.summary}`);
+      }
+
+      geminiShots.sort((a, b) => a.time - b.time);
+      geminiShots = geminiShots.filter((shot, idx, arr) => idx === 0 || (shot.time - arr[idx - 1].time) > 0.2);
+      renderGeminiResults();
+      setGemProgress(`Chunk ${i + 1}/${chunks.length} complete.`, basePct + spanPct);
+    }
+
+    setGemProgress(`Done! Gemini detected ${geminiShots.length} shots.`, 100);
+    if (autoSync && geminiShots.length) applyGeminiToMainStats();
+    video.currentTime = startSec;
+    lastDrawKey = '';
+  } catch (err) {
+    if (err.name === 'AbortError' || err.message === 'Gemini analysis cancelled.') {
+      setGemProgress('Gemini analysis cancelled.', 0);
+    } else {
+      showGemError(err.message || 'Unexpected Gemini API error.');
+      document.getElementById('gemProgWrap').style.display = 'none';
+    }
+    video.currentTime = savedTime;
+  } finally {
+    btnRun.disabled = false;
+    btnCancel.style.display = 'none';
+    geminiAbort = null;
+    await releaseWakeLock();
+  }
+}
+
+function renderGeminiResults() {
+  const hasData = geminiShots.length > 0;
+  document.getElementById('btnGemCsv').disabled = !hasData;
+  document.getElementById('btnGemJson').disabled = !hasData;
+  document.getElementById('btnSyncGemStats').disabled = !hasData;
+
+  const st = [
+    { sideLbl: geminiSwapSides ? 'Right' : 'Left', shots: 0, serves: 0, fh: 0, bh: 0 },
+    { sideLbl: geminiSwapSides ? 'Left' : 'Right', shots: 0, serves: 0, fh: 0, bh: 0 }
+  ];
+  for (const s of geminiShots) {
+    const p = st[gemPlayerIndex(s.player)];
+    p.shots++;
+    if (s.is_serve) p.serves++;
+    if (s.stroke === 'Forehand') p.fh++; else p.bh++;
+  }
+
+  document.getElementById('gemTotalShots').textContent = geminiShots.length;
+  document.getElementById('gemTotalServes').textContent = st[0].serves + st[1].serves;
+  document.getElementById('gemTotalFH').textContent = st[0].fh + st[1].fh;
+  document.getElementById('gemTotalBH').textContent = st[0].bh + st[1].bh;
+
+  const pBody = document.getElementById('gemPlayerBody');
+  const sBody = document.getElementById('gemShotBody');
+  const sumBox = document.getElementById('gemSummaryBox');
+
+  if (!hasData) {
+    pBody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--muted);">Run Gemini AI Audit to populate stroke &amp; serve stats.</td></tr>';
+    sBody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:18px;">No Gemini shots analyzed yet.</td></tr>';
+    sumBox.style.display = 'none';
+    return;
+  }
+
+  pBody.innerHTML = [0, 1].map(idx => {
+    const pName = idx === 0 ? matchState.p1Name : matchState.p2Name;
+    const dotCol = idx === 0 ? 'var(--p1)' : 'var(--p2)';
+    const d = st[idx];
+    return `<tr>
+      <td><span class="p-tag"><span class="p-dot" style="background:${dotCol}"></span>${gemEscapeHtml(pName)}</span></td>
+      <td style="color:var(--muted)">${d.sideLbl}</td>
+      <td>${d.shots}</td>
+      <td>${d.serves}</td>
+      <td>${d.fh}</td>
+      <td>${d.bh}</td>
+    </tr>`;
+  }).join('');
+
+  sBody.innerHTML = geminiShots.map((s, i) => {
+    const pIdx = gemPlayerIndex(s.player);
+    const pName = pIdx === 0 ? matchState.p1Name : matchState.p2Name;
+    const dotCol = pIdx === 0 ? 'var(--p1)' : 'var(--p2)';
+    const strokeTag = s.stroke === 'Forehand'
+      ? '<span class="gem-tag gem-fh">Forehand</span>'
+      : '<span class="gem-tag gem-bh">Backhand</span>';
+    const srvTag = s.is_serve ? '<span class="gem-tag gem-srv">Serve</span>' : '';
+    return `<tr data-time="${s.time}">
+      <td>${i + 1}</td>
+      <td>${gemFormatTime(s.time)}</td>
+      <td><span class="p-tag"><span class="p-dot" style="background:${dotCol}"></span>${gemEscapeHtml(pName)}</span></td>
+      <td>${strokeTag}${srvTag}</td>
+      <td style="color:var(--muted)">${gemEscapeHtml(s.placement)}</td>
+    </tr>`;
+  }).join('');
+
+  sBody.querySelectorAll('tr[data-time]').forEach(row => {
+    row.addEventListener('click', () => {
+      const t = parseFloat(row.dataset.time);
+      video.currentTime = Math.max(clipStart, t - 0.15);
+      if (video.paused) { video.play().catch(() => {}); document.getElementById('btnPlayPause').textContent = '⏸'; }
+    });
+  });
+
+  if (geminiSummaries.length) {
+    sumBox.innerHTML = `<strong>Gemini Rally Notes:</strong><br>${geminiSummaries.map(gemEscapeHtml).join('<br>')}`;
+    sumBox.style.display = 'block';
+  } else {
+    sumBox.style.display = 'none';
+  }
+}
+
+function applyGeminiToMainStats() {
+  if (!geminiShots.length) return;
+  const st = [
+    { shots: 0, serves: 0, fh: 0, bh: 0 },
+    { shots: 0, serves: 0, fh: 0, bh: 0 }
+  ];
+  for (const s of geminiShots) {
+    const p = st[gemPlayerIndex(s.player)];
+    p.shots++;
+    if (s.is_serve) p.serves++;
+    if (s.stroke === 'Forehand') p.fh++; else p.bh++;
+  }
+
+  document.getElementById('stShots').textContent = geminiShots.length;
+  document.getElementById('mbShots').textContent = geminiShots.length;
+  [0, 1].forEach(k => {
+    const pre = k === 0 ? 'p1' : 'p2';
+    document.getElementById(`${pre}Total`).textContent = st[k].serves > 0 ? `${st[k].shots} (${st[k].serves} srv)` : `${st[k].shots}`;
+    document.getElementById(`${pre}FHBH`).textContent = `${st[k].fh} / ${st[k].bh}`;
+  });
+
+  // Refine 3D-tracked shot strokes so floating video speed labels show Gemini's accurate FH/BH
+  if (shown?.result?.rallies) {
+    for (const r of shown.result.rallies) {
+      for (const sh of r.shots) {
+        const match = geminiShots
+          .map(g => ({ g, dt: Math.abs(g.time - sh.t) }))
+          .filter(x => x.dt <= 0.55)
+          .sort((a, b) => a.dt - b.dt)[0]?.g;
+        if (match) {
+          sh.stroke = match.stroke === 'Backhand' ? 'BH' : 'FH';
+          sh.serve = match.is_serve;
+        }
+      }
+    }
+  }
+
+  geminiSynced = true;
+  document.getElementById('gemSyncedPill').style.display = 'inline-block';
+  lastDrawKey = '';
+}
+
+function syncGeminiActiveRow(t) {
+  if (!geminiShots.length) return;
+  let activeIdx = -1;
+  for (let i = 0; i < geminiShots.length; i++) {
+    if (geminiShots[i].time <= t + 0.15) activeIdx = i; else break;
+  }
+  const rows = document.getElementById('gemShotBody').querySelectorAll('tr');
+  rows.forEach((r, i) => r.classList.toggle('gem-active', i === activeIdx));
+}
+
+function drawGeminiVideoHUD(ctx, W, Hh, t) {
+  if (!geminiShots.length) return;
+  let activeIdx = -1;
+  for (let i = 0; i < geminiShots.length; i++) {
+    if (geminiShots[i].time <= t + 0.15) activeIdx = i; else break;
+  }
+  if (activeIdx < 0) return;
+  const s = geminiShots[activeIdx];
+  const pIdx = gemPlayerIndex(s.player);
+  const pName = pIdx === 0 ? matchState.p1Name : matchState.p2Name;
+  const strokeTxt = s.is_serve ? `SERVE (${s.stroke.toUpperCase()})` : s.stroke.toUpperCase();
+  const label = `✨ #${activeIdx + 1}/${geminiShots.length} · ${pName} · ${strokeTxt}`;
+
+  ctx.save();
+  const fs = Math.max(12, Math.round(Hh * 0.028));
+  ctx.font = `800 ${fs}px system-ui, sans-serif`;
+  const padX = Math.round(fs * 0.75);
+  const tw = ctx.measureText(label).width + padX * 2;
+  const th = Math.round(fs * 1.85);
+  const x = W - tw - Math.round(W * 0.02);
+  const y = Math.round(Hh * 0.03);
+
+  ctx.fillStyle = 'rgba(12, 11, 10, 0.82)';
+  ctx.beginPath(); ctx.roundRect(x, y, tw, th, 999); ctx.fill();
+  ctx.strokeStyle = SIDE[pIdx]; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(x, y, tw, th, 999); ctx.stroke();
+  ctx.fillStyle = '#f3eee5';
+  ctx.fillText(label, x + padX, y + th * 0.67);
+  ctx.restore();
+}
+
+// Gemini Button Handlers
+document.getElementById('btnRunGemini').onclick = () => runGeminiAnalysis({ autoSync: true });
+document.getElementById('btnCancelGemini').onclick = () => { if (geminiAbort) geminiAbort.abort(); };
+document.getElementById('btnSwapGemSides').onclick = () => {
+  geminiSwapSides = !geminiSwapSides;
+  gemStore.set('tt_gem_swap', geminiSwapSides ? '1' : '0');
+  renderGeminiResults();
+  if (geminiSynced) applyGeminiToMainStats();
+  lastDrawKey = '';
+};
+document.getElementById('btnSyncGemStats').onclick = () => applyGeminiToMainStats();
+
+document.getElementById('btnGeminiOnly').onclick = () => {
+  if (!video.src || !isFinite(video.duration)) return alert('Load a video first.');
+  clipStart = Math.max(0, parseFloat(document.getElementById('startSec').value) || 0);
+  const dur = Math.max(1, parseFloat(document.getElementById('durSec').value) || 10);
+  clipEnd = Math.min(video.duration, clipStart + dur);
+  shown = {
+    width: video.videoWidth, height: video.videoHeight,
+    from: clipStart, to: clipEnd, cam: calibCam,
+    game: playAreas(video.videoWidth, video.videoHeight, calibCam, true).game,
+    people: [], bats: [],
+    result: { track: [], events: [], rallies: [], landings: [], stats: null }
+  };
+  syncMatchUI();
+  syncGeminiWindowInputs();
+  video.currentTime = clipStart;
+  video.playbackRate = playRate;
+  showStep(4);
+  document.querySelectorAll('#mainResultTabs .tab').forEach(b => b.classList.toggle('active', b.dataset.pane === 'paneGemini'));
+  document.querySelectorAll('.v2pane').forEach(p => p.classList.toggle('on', p.id === 'paneGemini'));
+  lastDrawKey = '';
+  if (!playLoopId) playLoopId = requestAnimationFrame(renderPlayback);
+  if (getGeminiApiKey()) runGeminiAnalysis({ autoSync: true });
+  else showGemError('Paste your Gemini API key above, then tap "Run Gemini AI Audit".');
+};
+
+function downloadGemFile(content, filename, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+document.getElementById('btnGemCsv').onclick = () => {
+  if (!geminiShots.length) return;
+  const hdr = ['Shot', 'Time_sec', 'Player', 'Side', 'Stroke', 'Is_Serve', 'Placement'];
+  const rows = geminiShots.map((s, i) => [
+    i + 1, s.time.toFixed(2),
+    `"${gemPlayerName(s.player).replace(/"/g, '""')}"`,
+    s.player, s.stroke, s.is_serve ? 'Yes' : 'No',
+    `"${String(s.placement).replace(/"/g, '""')}"`
+  ]);
+  downloadGemFile([hdr.join(','), ...rows.map(r => r.join(','))].join('\n'), `tt-vision-gemini-shots-${Date.now()}.csv`, 'text/csv;charset=utf-8;');
+};
+
+document.getElementById('btnGemJson').onclick = () => {
+  if (!geminiShots.length) return;
+  const payload = {
+    app: 'TT Vision Pro v7.7.2 + Gemini AI',
+    players: { P1: matchState.p1Name, P2: matchState.p2Name },
+    model: getGeminiModel(),
+    sample_fps: Number(document.getElementById('gemSampleFps').value),
+    window: { start: Number(document.getElementById('gemStartSec').value), end: Number(document.getElementById('gemEndSec').value) },
+    summaries: geminiSummaries,
+    shots: geminiShots
+  };
+  downloadGemFile(JSON.stringify(payload, null, 2), `tt-vision-gemini-shots-${Date.now()}.json`, 'application/json');
+};
+
 </script>
 </body>
 </html>
